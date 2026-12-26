@@ -1,4 +1,5 @@
 import express from "express";
+import { installPortalEnquiryStatus } from "./portal-enquiry-status.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -311,6 +312,7 @@ const write = (path, roles, fn, method = "post") =>
     }
   });
 installN8nIntake(app);
+installPortalEnquiryStatus(app);
 installPublicBooking(app);
 installPasswordRecovery(app, { isHosted });
 installPublicIntegrations(app, { isHosted });

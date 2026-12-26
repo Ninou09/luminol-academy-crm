@@ -34,7 +34,11 @@ export function N8nInbox() {
     );
     setForm({
       email: row.email,
-      service_type: guess(`${row.service_type} ${row.course_interest}`),
+      service_type:
+        row.contract_version === 2
+          ? row.service_type
+          : guess(`${row.service_type} ${row.course_interest}`),
+      contact_id: "",
       interest: row.course_interest || row.service_type || "",
       program_id: programMatch ? String(programMatch.id) : "",
       owner_id: String(
@@ -58,6 +62,9 @@ export function N8nInbox() {
           program_id: form.program_id ? Number(form.program_id) : null,
           owner_id: Number(form.owner_id),
           version: review.version,
+          ...(review.contract_version === 2
+            ? { contact_id: form.contact_id ? Number(form.contact_id) : null }
+            : {}),
         },
       );
       setReview(null);
@@ -73,7 +80,7 @@ export function N8nInbox() {
     if (
       !window.confirm(
         t(
-          "Add every waiting lead to the requests board? You can edit each one afterwards.",
+          "Import legacy leads? Website v2 enquiries require individual review.",
         ),
       )
     )
@@ -108,6 +115,9 @@ export function N8nInbox() {
   }
   const set = (key: string, value: string) =>
     setForm((f) => ({ ...f, [key]: value }));
+  const v2 = review?.contract_version === 2;
+  const candidateIds: number[] = v2 ? review?.candidate_contact_ids || [] : [];
+  const multipleCandidates = candidateIds.length > 1;
   if (!rows.length && !data.permissions.admin) return null;
   return (
     <>
@@ -127,7 +137,7 @@ export function N8nInbox() {
             >
               {t("Refresh")}
             </Button>
-            {editable && rows.length > 0 && (
+            {editable && rows.some((row) => row.contract_version !== 2) && (
               <Button
                 variant="small primary"
                 icon={<Download size={14} />}
@@ -163,6 +173,11 @@ export function N8nInbox() {
                 render: (row) => (
                   <span>
                     {row.course_interest || row.service_type || t("To confirm")}
+                    {row.contract_version === 2 && (
+                      <small className="block muted">
+                        {t("Website enquiry · reply only")}
+                      </small>
+                    )}
                   </span>
                 ),
               },
@@ -222,13 +237,78 @@ export function N8nInbox() {
                   <small>
                     {[review.phone, review.email].filter(Boolean).join(" · ")} ·{" "}
                     {t(
-                      review.consent
-                        ? "Communication consent recorded"
-                        : "Communication consent not recorded",
+                      v2
+                        ? "Reply consent recorded for this enquiry only. No marketing permission."
+                        : review.consent
+                          ? "Communication consent recorded"
+                          : "Communication consent not recorded",
                     )}
                   </small>
                 </div>
               </div>
+              {v2 && (
+                <div className="form-grid">
+                  <div>
+                    <strong>{t("Language")}</strong> · {review.language}
+                    <br />
+                    <strong>{t("Preferred reply method")}</strong> ·{" "}
+                    {t(review.preferred_contact)}
+                    {review.programme_slug && (
+                      <>
+                        <br />
+                        <strong>{t("Programme identifier")}</strong> ·{" "}
+                        {review.programme_slug}
+                      </>
+                    )}
+                    {review.waitlist_role && (
+                      <>
+                        <br />
+                        <strong>{t("Waitlist role")}</strong> ·{" "}
+                        {t(review.waitlist_role)}
+                      </>
+                    )}
+                    {review.delivery_preference && (
+                      <>
+                        <br />
+                        <strong>{t("Delivery preference")}</strong> ·{" "}
+                        {t(review.delivery_preference)}
+                      </>
+                    )}
+                  </div>
+                  {multipleCandidates ? (
+                    <div className="form-error" role="alert">
+                      {t(
+                        "Multiple records match. Resolve duplicates before accepting.",
+                      )}
+                    </div>
+                  ) : candidateIds.length === 1 ? (
+                    <label className="full-field">
+                      <span>{t("Confirm existing matching contact")} *</span>
+                      <select
+                        required
+                        value={form.contact_id}
+                        onChange={(event) =>
+                          set("contact_id", event.target.value)
+                        }
+                      >
+                        <option value="">{t("Select verified contact")}</option>
+                        {candidateIds.map((id) => {
+                          const contact = data.contacts.find(
+                            (row) => row.id === id,
+                          );
+                          return (
+                            <option key={id} value={id}>
+                              {contact?.name || `#${id}`}
+                              {contact?.phone ? ` · ${contact.phone}` : ""}
+                              {contact?.email ? ` · ${contact.email}` : ""}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </label>
+                  ) : null}
+                </div>
+              )}
               <div className="form-grid">
                 <label>
                   <span>{t("What does the client want?")}</span>
@@ -298,11 +378,14 @@ export function N8nInbox() {
                     type="email"
                     value={form.email}
                     onChange={(e) => set("email", e.target.value)}
+                    readOnly={v2}
                     maxLength={254}
                   />
                   <small className="form-hint">
                     {t(
-                      "Optional. Existing contact details and consent are preserved when a match is found.",
+                      v2
+                        ? "The submitted reply address and existing marketing consent are preserved."
+                        : "Optional. Existing contact details and consent are preserved when a match is found.",
                     )}
                   </small>
                 </label>
@@ -321,7 +404,15 @@ export function N8nInbox() {
               >
                 {t("Cancel")}
               </Button>
-              <Button type="submit" variant="primary" disabled={busy}>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={
+                  busy ||
+                  multipleCandidates ||
+                  (candidateIds.length === 1 && !form.contact_id)
+                }
+              >
                 {t(busy ? "Saving…" : "Add to requests")}
               </Button>
             </div>

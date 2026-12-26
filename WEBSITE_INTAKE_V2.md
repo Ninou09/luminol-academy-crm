@@ -1,0 +1,75 @@
+# Website intake v2 compatibility
+
+Proposed receiver implementation against standalone CRM main
+`b681da30ca3c8875e35f8c654ec9fc94f1c19130`.
+The corresponding Academy producer is
+`packages/database/src/crm-intake-outbox.ts` at
+`b37661b090c5a4b36705075e3183a3cdd6e1ed6e`.
+
+## Contract and staff review
+
+- Existing `POST /api/integrations/n8n/inquiries` and bearer authentication
+  remain unchanged. V1 payloads retain the old fingerprint and receipt shape.
+  Explicit v2-only fields cannot be silently processed as v1.
+- V2 requires the version, exact reply-only consent scope, preferred contact,
+  supported language and source, selected contact channel, bounded programme
+  fields and a valid UTC timestamp. Waitlists also require their role, format,
+  programme and phone. Unknown fields are rejected, including free text,
+  marketing data, medical details and arbitrary metadata.
+- Each source ID creates one incoming inquiry and one assigned task
+  transactionally. A replay returns the same IDs and v2 receipt version; a
+  conflicting payload, version, or missing original task is a 409.
+- A v2 inquiry remains individually reviewable. The inbox displays its
+  language, preferred reply channel, programme and applicable waitlist metadata.
+  Bulk import and automatic workbook phone reconciliation do not accept v2.
+  One existing matching contact requires a deliberate staff selection; ambiguous
+  matches remain blocked until resolved. No contact is linked by sign-up or
+  solely by phone or email matching.
+- New contacts created from v2 have no general marketing permission. Existing
+  contact details and general marketing consent are unchanged. The original
+  reply-only authorization lives on the incoming inquiry and the follow-up task
+  identifies the enquiry and requested channel. The patch sends no replies.
+  Existing general-consent WhatsApp/marketing guards are not relaxed; a scoped
+  enquiry-reply action would need a separate approved implementation.
+
+## Local verification
+
+From the full CRM checkout, run `node --test tests/n8n-v2-contract.test.mjs`.
+The tests use Node's native SQLite in memory and invoke actual route handlers
+without any HTTP listener or real client records. They exercise v1
+compatibility, v2 persistence/replay/conflict, strict validation, language and
+contact preference, staff review, no marketing opt-in, bulk/workbook exclusion,
+and migration compatibility. Run the existing full CRM tests and production
+build once the locked application dependencies are available.
+
+## Release gate (not performed by this patch)
+
+1. Verify the intended CRM deployment, authorized repository access, database
+   backup/restore and a staging workspace isolated from real client data.
+2. Apply migration 019 in staging, review configured automation/webhooks and
+   ensure no outbound communication is triggered during synthetic testing.
+3. Exercise the real HTTPS endpoint using synthetic EN/FR/AR enquiries,
+   repeat/changed payloads, network interruption, and the staff review workflow.
+   Verify one inbox entry and one review task with a positive v2 receipt.
+4. Verify the old n8n path continues without duplicate routing and resolve
+   competing senders before enabling the Academy capture/delivery flags.
+5. Apply the migration and activate verified worker/capture only after explicit
+   operational approval; preserve existing production records. Do not treat
+   local test results as live hosting, credentials, migration or worker proof.
+
+Clerk identity linking, portal read projections, Zoom, payments, feedback and
+durable CRM-to-portal synchronization are separate tasks. This change does
+not add those integrations or change any production settings.
+
+## Student portal request status (read only)
+
+The optional status endpoint is separate from the intake endpoint. It requires
+a distinct server-only PORTAL_ENQUIRY_STATUS_TOKEN, not the existing intake
+credential. It accepts a portal v2 external ID and the exact durable intake
+receipt ID; a matching legacy or nonconsented row is never eligible. Returns
+only the matching identifiers and NEW, IN_REVIEW or CLOSED. The endpoint does
+not modify CRM records or grant student access. No key is created by this change.
+
+Run `node --test tests/portal-enquiry-status.test.mjs` to verify the isolated
+SQLite route handler. Enable and verify the actual service only after the
+separate portal and CRM preview environments are confirmed.
