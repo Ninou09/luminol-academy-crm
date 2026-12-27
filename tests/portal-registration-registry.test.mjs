@@ -214,6 +214,29 @@ test(
         },
       ],
     });
+    const exactLookup = (id, cookie = owner) =>
+      request(`${ownerRoute}?learner_id=${encodeURIComponent(id)}`, { cookie });
+    const exact = await exactLookup(a);
+    assert.equal(exact.status, 200);
+    assert.equal(exact.headers.get("cache-control"), "no-store");
+    assert.deepEqual(exact.data, (await list(owner)).data);
+    assert.deepEqual((await exactLookup(b)).data, { pending: 1, records: [] });
+    for (const query of [
+      "learner_id=",
+      "learner_id=bad",
+      "learner_id=" + a + "%0A",
+      "learner_id=" + a + "&learner_id=" + a,
+      "learner_id%5Bref%5D=" + a,
+      "learner_id=" + a + "&name=fixture",
+      "name=fixture",
+    ]) {
+      const invalid = await request(`${ownerRoute}?${query}`, {
+        cookie: owner,
+      });
+      assert.equal(invalid.status, 400, query);
+      assert.equal(invalid.data.records, undefined);
+    }
+    assert.equal((await request(`${ownerRoute}?learner_id=${a}`)).status, 401);
     for (const role of ["admin", "manager", "admissions", "instructor"]) {
       const email = `registry-${role}@example.test`;
       assert.equal(
@@ -230,6 +253,11 @@ test(
       assert.equal(s.data.permissions.ownerRegistry, false);
       assert.equal(s.data.portalStudentRegistrations, undefined);
       assert.equal((await list(cookie)).status, 403);
+      for (const id of [a, "bad"]) {
+        const denied = await exactLookup(id, cookie);
+        assert.equal(denied.status, 403);
+        assert.equal(denied.data.records, undefined);
+      }
       assert.equal((await review(a, cookie)).status, 403);
       if (role === "admin") {
         for (const [path, body, method] of [
@@ -268,6 +296,11 @@ test(
     assert.equal((await received(event(b))).data.status, "DELETED");
     assert.equal((await received(event(b, true))).data.replayed, true);
     assert.deepEqual((await list(owner)).data, { pending: 0, records: [] });
+    for (const id of [a, b]) {
+      const removed = await exactLookup(id);
+      assert.equal(removed.status, 200);
+      assert.deepEqual(removed.data, { pending: 0, records: [] });
+    }
     assert.equal((await received(event(c))).data.status, "NEW");
     assert.equal((await list(owner)).data.pending, 1);
   },

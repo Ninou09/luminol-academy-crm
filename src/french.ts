@@ -17,8 +17,13 @@ export const french: Record<string, string> = {
   "Pending review": "En attente de vérification",
   "Registration registry unavailable. Try again.":
     "Registre des inscriptions indisponible. Réessayez.",
-  "Latest 100 registrations. Contact details and access grants are not included.":
-    "Les 100 dernières inscriptions. Aucune coordonnée ni autorisation d’accès.",
+  "Up to 100 registrations, pending first. Contact details and access grants are not included.":
+    "Jusqu’à 100 inscriptions, d’abord celles en attente de vérification. Aucune coordonnée ni autorisation d’accès.",
+  "Exact learner reference": "Référence exacte de l’apprenant",
+  "Enter the complete learner reference exactly.":
+    "Saisissez la référence complète de l’apprenant à l’identique.",
+  "No verified registration matches this reference.":
+    "Aucune inscription vérifiée ne correspond à cette référence.",
   "No verified portal registrations yet.":
     "Aucune inscription vérifiée du portail pour le moment.",
   "Learner reference": "Référence de l’apprenant",

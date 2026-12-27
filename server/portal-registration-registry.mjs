@@ -226,9 +226,29 @@ export function installOwnerRegistrationRoutes(app) {
         "Only the verified workspace owner can view registrations.",
         403,
       );
-      const records = all(
-        "SELECT learner_id,registered_at,reviewed_at FROM portal_student_registrations WHERE deleted_at IS NULL ORDER BY reviewed_at IS NOT NULL, registered_at DESC, learner_id LIMIT 100",
+      // Exact opaque-reference lookup, never a partial/name/email search.
+      // Keep the existing default pending-first bounded list and global count.
+      const keys = Object.keys(req.query);
+      const lookup = req.query.learner_id;
+      requireValue(
+        keys.length === 0 ||
+          (keys.length === 1 &&
+            keys[0] === "learner_id" &&
+            typeof lookup === "string" &&
+            lookup.length === 25 &&
+            learnerIdPattern.test(lookup)),
+        "Invalid learner reference filter.",
       );
+      res.set("Cache-Control", "no-store");
+      const records =
+        keys.length === 0
+          ? all(
+              "SELECT learner_id,registered_at,reviewed_at FROM portal_student_registrations WHERE deleted_at IS NULL ORDER BY reviewed_at IS NOT NULL, registered_at DESC, learner_id LIMIT 100",
+            )
+          : all(
+              "SELECT learner_id,registered_at,reviewed_at FROM portal_student_registrations WHERE deleted_at IS NULL AND learner_id=?",
+              lookup,
+            );
       const pending = one(
         "SELECT COUNT(*) n FROM portal_student_registrations WHERE deleted_at IS NULL AND reviewed_at IS NULL",
       ).n;

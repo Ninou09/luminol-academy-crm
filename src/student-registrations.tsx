@@ -21,10 +21,14 @@ type Selection = {
   contact_created_at: string;
 };
 type Registry = { pending: number; records: Registration[] };
+const learnerReferencePattern = /^c[a-z0-9]{24}$/;
 
 export function StudentRegistrations() {
   const { t, date, data } = useApp();
   const [registry, setRegistry] = useState<Registry | null>(null);
+  const [lookupInput, setLookupInput] = useState("");
+  const [activeLookup, setActiveLookup] = useState("");
+  const [lookupError, setLookupError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [associating, setAssociating] = useState<Registration | null>(null);
@@ -94,11 +98,15 @@ export function StudentRegistrations() {
       setBusy(false);
     }
   }
-  async function load() {
+  async function load(learnerId = activeLookup) {
     setBusy(true);
     setError(false);
+    setRegistry(null);
     try {
-      setRegistry(await api("/owner/student-registrations"));
+      const query = learnerId
+        ? `?learner_id=${encodeURIComponent(learnerId)}`
+        : "";
+      setRegistry(await api(`/owner/student-registrations${query}`));
     } catch {
       setRegistry(null);
       setError(true);
@@ -134,6 +142,66 @@ export function StudentRegistrations() {
         </Button>
       </PageHead>
       <section className="card" aria-label={t("Student registrations")}>
+        <form
+          className="toolbar"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (busy) return;
+            if (
+              lookupInput.length !== 25 ||
+              !learnerReferencePattern.test(lookupInput)
+            ) {
+              setLookupError(true);
+              return;
+            }
+            setLookupError(false);
+            setActiveLookup(lookupInput);
+            void load(lookupInput);
+          }}
+        >
+          <div className="search-field">
+            <input
+              value={lookupInput}
+              onChange={(event) => {
+                setLookupInput(event.target.value);
+                setLookupError(false);
+              }}
+              placeholder={t("Exact learner reference")}
+              aria-label={t("Exact learner reference")}
+              aria-invalid={lookupError}
+              aria-describedby={
+                lookupError ? "registry-lookup-error" : undefined
+              }
+              disabled={busy}
+              dir="ltr"
+              spellCheck={false}
+              autoComplete="off"
+              autoCapitalize="none"
+              maxLength={128}
+            />
+          </div>
+          <Button type="submit" disabled={busy}>
+            {t("Search")}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={busy || (!lookupInput && !activeLookup)}
+            onClick={() => {
+              setLookupInput("");
+              setActiveLookup("");
+              setLookupError(false);
+              void load("");
+            }}
+          >
+            {t("Clear")}
+          </Button>
+        </form>
+        {lookupError && (
+          <p id="registry-lookup-error" role="alert">
+            {t("Enter the complete learner reference exactly.")}
+          </p>
+        )}
         <p role="status" aria-live="polite">
           {busy
             ? t("Loading…")
@@ -149,12 +217,24 @@ export function StudentRegistrations() {
         {registry && (
           <>
             <p>
-              {t(
-                "Latest 100 registrations. Contact details and access grants are not included.",
+              {activeLookup ? (
+                <>
+                  {t("Exact learner reference")}: <bdi>{activeLookup}</bdi>
+                </>
+              ) : (
+                t(
+                  "Up to 100 registrations, pending first. Contact details and access grants are not included.",
+                )
               )}
             </p>
             {!registry.records.length ? (
-              <p>{t("No verified portal registrations yet.")}</p>
+              <p>
+                {t(
+                  activeLookup
+                    ? "No verified registration matches this reference."
+                    : "No verified portal registrations yet.",
+                )}
+              </p>
             ) : (
               <div className="table-wrap">
                 <table>

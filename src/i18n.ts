@@ -16,8 +16,13 @@ export const arabic: Record<string, string> = {
   "Pending review": "بانتظار المراجعة",
   "Registration registry unavailable. Try again.":
     "سجل التسجيلات غير متاح. حاول مجددًا.",
-  "Latest 100 registrations. Contact details and access grants are not included.":
-    "أحدث 100 تسجيل. لا تتضمن بيانات الاتصال أو صلاحيات الوصول.",
+  "Up to 100 registrations, pending first. Contact details and access grants are not included.":
+    "ما يصل إلى 100 تسجيل، مع عرض التسجيلات بانتظار المراجعة أولاً. لا تتضمن بيانات الاتصال أو صلاحيات الوصول.",
+  "Exact learner reference": "مرجع المتعلّم الدقيق",
+  "Enter the complete learner reference exactly.":
+    "أدخل مرجع المتعلّم كاملاً كما هو.",
+  "No verified registration matches this reference.":
+    "لا يوجد تسجيل موثّق يطابق هذا المرجع.",
   "No verified portal registrations yet.":
     "لا توجد تسجيلات موثّقة في البوابة بعد.",
   "Learner reference": "مرجع المتعلّم",
