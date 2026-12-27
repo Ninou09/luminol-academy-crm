@@ -5,6 +5,14 @@ import { join } from "node:path";
 import { withDatabase, initializeDatabase, adminPassword } from "./db.mjs";
 import { applyOwnerData } from "./owner-data.mjs";
 
+function boundedSnapshot(bytes) {
+  if (bytes.length > 64 * 1024 * 1024)
+    throw new Error(
+      "Workspace exceeded the snapshot size limit. Move it to managed SQL storage.",
+    );
+  return bytes;
+}
+
 /**
  * Execute each request against its own SQLite connection. Responses stay buffered
  * until a conditional durable save succeeds. A failed CAS returns 409 rather
@@ -90,40 +98,54 @@ export function createHostedHandler(app, store) {
           );
         });
       });
-      // The first successful request of each day also triggers a backup copy.
+      // An attempted copy from an earlier release is not proof of a backup.
       const day = new Date().toISOString().slice(0, 10);
-      let backupDue = false;
-      if (store.backup && res.statusCode < 400) {
-        const last = connection
-          .prepare("SELECT value FROM meta WHERE key='last_backup'")
-          .get()?.value;
-        if (last !== day) {
-          connection
-            .prepare(
-              "INSERT INTO meta(key,value) VALUES ('last_backup',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            )
-            .run(day);
-          backupDue = true;
-        }
-      }
+      const backupDue =
+        store.backup &&
+        res.statusCode < 400 &&
+        connection
+          .prepare("SELECT value FROM meta WHERE key='last_backup_confirmed'")
+          .get()?.value !== day;
       const changed =
         connection.prepare("SELECT total_changes() AS n").get().n !==
         changesBefore;
       connection.close();
       connection = null;
-      if (changed && res.statusCode < 500) {
-        const bytes = await readFile(path);
-        if (bytes.length > 64 * 1024 * 1024)
-          throw new Error(
-            "Workspace exceeded the snapshot size limit. Move it to managed SQL storage.",
-          );
-        await store.write(bytes, snapshot?.etag);
-        if (backupDue)
-          await store
-            .backup(bytes, day)
-            .catch((error) =>
-              console.error("Daily backup failed:", error?.message),
+      if ((changed || backupDue) && res.statusCode < 500) {
+        const bytes = changed
+          ? boundedSnapshot(await readFile(path))
+          : snapshot
+            ? boundedSnapshot(snapshot.bytes)
+            : null;
+        const saved = changed
+          ? await store.write(bytes, snapshot?.etag)
+          : snapshot;
+        if (backupDue && saved?.etag && bytes) {
+          try {
+            // Copy only a durable workspace. Confirm the date with a separate
+            // conditional save, so a failed copy can retry and a concurrent
+            // update can never be overwritten by this housekeeping write.
+            await store.backup(bytes, day);
+            const confirmation = new DatabaseSync(path);
+            try {
+              confirmation
+                .prepare(
+                  "INSERT INTO meta(key,value) VALUES ('last_backup_confirmed',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                )
+                .run(day);
+            } finally {
+              confirmation.close();
+            }
+            await store.write(
+              boundedSnapshot(await readFile(path)),
+              saved.etag,
             );
+          } catch (error) {
+            // The primary save already succeeded (or the request was read-only).
+            // Leave confirmation pending, without falsely rejecting that save.
+            console.error("Daily backup confirmation failed:", error?.message);
+          }
+        }
       }
       res.write = originalWrite;
       res.writeHead = originalWriteHead;

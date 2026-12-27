@@ -2411,7 +2411,7 @@ export function installPlatform(app, h) {
         node: process.version,
         hosted: isHosted,
         databaseBytes: size,
-        lastBackup: getMeta("last_backup") || "",
+        lastBackup: getMeta("last_backup_confirmed") || "",
         lastDigest: getMeta("digest_last") || "",
         weeklyReport: getMeta("weekly_report_last") || "",
         migrations: all(
