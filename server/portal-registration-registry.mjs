@@ -27,6 +27,21 @@ function activeOwner() {
 export function isRegistryOwner(user) {
   return !!user && user.role === "admin" && user.id === activeOwner();
 }
+// Configuration readiness only. Never return credentials, failure details or
+// claim that the website sender is enabled, connected, or has delivered data.
+function registrationIntakeConfigured(
+  token = process.env.PORTAL_REGISTRATION_TOKEN || "",
+) {
+  return Boolean(
+    activeOwner() &&
+    credentialPattern.test(token) &&
+    ![
+      process.env.N8N_INTAKE_TOKEN,
+      process.env.PORTAL_ENQUIRY_STATUS_TOKEN,
+      process.env.CRON_SECRET,
+    ].includes(token),
+  );
+}
 export function protectRegistryOwner(actor, targetId) {
   requireValue(
     bindings()?.user_id !== targetId || isRegistryOwner(actor),
@@ -148,13 +163,7 @@ export function installPortalRegistrations(app) {
       res.set("Cache-Control", "no-store");
       const token = process.env.PORTAL_REGISTRATION_TOKEN || "";
       requireValue(
-        activeOwner() &&
-          credentialPattern.test(token) &&
-          ![
-            process.env.N8N_INTAKE_TOKEN,
-            process.env.PORTAL_ENQUIRY_STATUS_TOKEN,
-            process.env.CRON_SECRET,
-          ].includes(token),
+        registrationIntakeConfigured(token),
         "Registration integration unavailable.",
         503,
       );
@@ -254,6 +263,7 @@ export function installOwnerRegistrationRoutes(app) {
       ).n;
       res.json({
         pending,
+        intake_configured: registrationIntakeConfigured(),
         records: records.map((record) => {
           const association = associationFor(record.learner_id);
           return association ? { ...record, association } : record;

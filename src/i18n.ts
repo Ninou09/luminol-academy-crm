@@ -20,6 +20,12 @@ export const arabic: Record<string, string> = {
     "تغيّرت جهة الاتصال المختارة. تحقّق من جهة الاتصال الحالية من جديد قبل التأكيد.",
   "I independently verified that this exact learner reference and selected CRM contact belong to the same person.":
     "أؤكد أنني تحقّقت بشكل مستقل من أن مرجع المتعلّم الدقيق هذا وجهة الاتصال المختارة في نظام الإدارة يخصّان الشخص نفسه.",
+  "CRM registration receiver is configured. This does not confirm delivery from the Portal.":
+    "مستقبِل التسجيلات في نظام الإدارة مُعدّ. هذا لا يؤكّد وصول التسجيلات من البوابة.",
+  "CRM registration receiver is unavailable. This list shows only records already received; new signups may be missing.":
+    "مستقبِل التسجيلات في نظام الإدارة غير متاح. تعرض القائمة التسجيلات التي وصلت بالفعل فقط، وقد لا تظهر تسجيلات جديدة.",
+  "CRM registration receiver status is unavailable. Delivery from the Portal has not been confirmed.":
+    "حالة مستقبِل التسجيلات في نظام الإدارة غير متاحة. لم يتم تأكيد وصول التسجيلات من البوابة.",
   "Pending review": "بانتظار المراجعة",
   "Registration registry unavailable. Try again.":
     "سجل التسجيلات غير متاح. حاول مجددًا.",
@@ -30,8 +36,8 @@ export const arabic: Record<string, string> = {
     "أدخل مرجع المتعلّم كاملاً كما هو.",
   "No verified registration matches this reference.":
     "لا يوجد تسجيل موثّق يطابق هذا المرجع.",
-  "No verified portal registrations yet.":
-    "لا توجد تسجيلات موثّقة في البوابة بعد.",
+  "No verified portal registrations received by CRM yet.":
+    "لم يستقبل نظام الإدارة أي تسجيل موثّق من البوابة بعد.",
   "Learner reference": "مرجع المتعلّم",
   Registered: "تاريخ التسجيل",
   Reviewed: "تمت المراجعة",

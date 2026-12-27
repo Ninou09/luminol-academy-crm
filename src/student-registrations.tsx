@@ -20,7 +20,11 @@ type Selection = {
   contact_id: number;
   contact_created_at: string;
 };
-type Registry = { pending: number; records: Registration[] };
+type Registry = {
+  pending: number;
+  intake_configured?: boolean;
+  records: Registration[];
+};
 const learnerReferencePattern = /^c[a-z0-9]{24}$/;
 
 export function StudentRegistrations() {
@@ -240,6 +244,15 @@ export function StudentRegistrations() {
         )}
         {registry && (
           <>
+            <p className="info-box" role="status">
+              {t(
+                registry.intake_configured === true
+                  ? "CRM registration receiver is configured. This does not confirm delivery from the Portal."
+                  : registry.intake_configured === false
+                    ? "CRM registration receiver is unavailable. This list shows only records already received; new signups may be missing."
+                    : "CRM registration receiver status is unavailable. Delivery from the Portal has not been confirmed.",
+              )}
+            </p>
             <p>
               {activeLookup ? (
                 <>
@@ -256,7 +269,7 @@ export function StudentRegistrations() {
                 {t(
                   activeLookup
                     ? "No verified registration matches this reference."
-                    : "No verified portal registrations yet.",
+                    : "No verified portal registrations received by CRM yet.",
                 )}
               </p>
             ) : (

@@ -13,7 +13,9 @@ import { join } from "node:path";
 async function start(t, configured = true, options = {}) {
   const password = options.password || randomBytes(24).toString("base64url");
   const intake = randomBytes(32).toString("hex");
-  const token = options.reuseIntake ? intake : randomBytes(32).toString("hex");
+  const token =
+    options.registrationToken ??
+    (options.reuseIntake ? intake : randomBytes(32).toString("hex"));
   const statusToken = randomBytes(32).toString("hex");
   const ownerEmail = "registry-owner@example.test";
   const child = spawn(process.execPath, ["server/index.mjs"], {
@@ -206,6 +208,7 @@ test(
     assert.equal(state.users.length, 1);
     assert.deepEqual((await list(owner)).data, {
       pending: 1,
+      intake_configured: true,
       records: [
         {
           learner_id: a,
@@ -220,7 +223,11 @@ test(
     assert.equal(exact.status, 200);
     assert.equal(exact.headers.get("cache-control"), "no-store");
     assert.deepEqual(exact.data, (await list(owner)).data);
-    assert.deepEqual((await exactLookup(b)).data, { pending: 1, records: [] });
+    assert.deepEqual((await exactLookup(b)).data, {
+      pending: 1,
+      intake_configured: true,
+      records: [],
+    });
     for (const query of [
       "learner_id=",
       "learner_id=bad",
@@ -257,6 +264,7 @@ test(
         const denied = await exactLookup(id, cookie);
         assert.equal(denied.status, 403);
         assert.equal(denied.data.records, undefined);
+        assert.equal(denied.data.intake_configured, undefined);
       }
       assert.equal((await review(a, cookie)).status, 403);
       if (role === "admin") {
@@ -295,14 +303,77 @@ test(
     assert.equal((await received(event(b, true))).data.status, "DELETED");
     assert.equal((await received(event(b))).data.status, "DELETED");
     assert.equal((await received(event(b, true))).data.replayed, true);
-    assert.deepEqual((await list(owner)).data, { pending: 0, records: [] });
+    assert.deepEqual((await list(owner)).data, {
+      pending: 0,
+      intake_configured: true,
+      records: [],
+    });
     for (const id of [a, b]) {
       const removed = await exactLookup(id);
       assert.equal(removed.status, 200);
-      assert.deepEqual(removed.data, { pending: 0, records: [] });
+      assert.deepEqual(removed.data, {
+        pending: 0,
+        intake_configured: true,
+        records: [],
+      });
     }
     assert.equal((await received(event(c))).data.status, "NEW");
     assert.equal((await list(owner)).data.pending, 1);
+  },
+);
+
+test(
+  "owner can distinguish unavailable receiver configuration from an empty registry without exposing credentials",
+  { timeout: 30000 },
+  async (t) => {
+    for (const registrationToken of ["", "invalid short token"]) {
+      const fixture = await start(t, true, { registrationToken });
+      const { request, owner, token, password, login } = fixture;
+      const list = await request(ownerRoute, { cookie: owner });
+      assert.equal(list.status, 200);
+      assert.equal(list.headers.get("cache-control"), "no-store");
+      assert.deepEqual(list.data, {
+        pending: 0,
+        intake_configured: false,
+        records: [],
+      });
+      assert.equal(
+        Object.keys(list.data).sort().join(","),
+        "intake_configured,pending,records",
+      );
+      assert.equal(
+        (await request(route, { body: event(learner("q")), bearer: token }))
+          .status,
+        503,
+      );
+      const noSession = await request(ownerRoute, { bearer: token });
+      assert.equal(noSession.status, 401);
+      assert.equal(noSession.data.intake_configured, undefined);
+      const otherEmail = "diagnostic-staff@example.test";
+      assert.equal(
+        (
+          await request("/api/users", {
+            cookie: owner,
+            body: {
+              name: "Synthetic ordinary admin",
+              email: otherEmail,
+              role: "admin",
+              password,
+            },
+          })
+        ).status,
+        200,
+      );
+      const other = await login(otherEmail);
+      const denied = await request(ownerRoute, { cookie: other });
+      assert.equal(denied.status, 403);
+      assert.equal(denied.data.intake_configured, undefined);
+      assert.deepEqual(
+        (await request(ownerRoute, { cookie: owner })).data,
+        list.data,
+      );
+      await fixture.stop();
+    }
   },
 );
 
@@ -316,6 +387,14 @@ test(
     t.after(() => rm(dir, { recursive: true, force: true }));
     const database = join(dir, "registry.sqlite");
     const first = await start(t, true, { database, reuseIntake: true });
+    assert.deepEqual(
+      (await first.request(ownerRoute, { cookie: first.owner })).data,
+      {
+        pending: 0,
+        intake_configured: false,
+        records: [],
+      },
+    );
     assert.equal(
       (
         await first.request(route, {

@@ -21,6 +21,12 @@ export const french: Record<string, string> = {
     "Le contact sélectionné a changé. Vérifiez de nouveau le contact actuel avant de confirmer.",
   "I independently verified that this exact learner reference and selected CRM contact belong to the same person.":
     "J’ai vérifié de façon indépendante que cette référence exacte et le contact CRM sélectionné correspondent à la même personne.",
+  "CRM registration receiver is configured. This does not confirm delivery from the Portal.":
+    "Le récepteur des inscriptions du CRM est configuré. Cela ne confirme pas la réception depuis le portail.",
+  "CRM registration receiver is unavailable. This list shows only records already received; new signups may be missing.":
+    "Le récepteur des inscriptions du CRM est indisponible. Cette liste affiche uniquement les inscriptions déjà reçues ; de nouvelles inscriptions peuvent manquer.",
+  "CRM registration receiver status is unavailable. Delivery from the Portal has not been confirmed.":
+    "L’état du récepteur des inscriptions du CRM est indisponible. La réception depuis le portail n’a pas été confirmée.",
   "Pending review": "En attente de vérification",
   "Registration registry unavailable. Try again.":
     "Registre des inscriptions indisponible. Réessayez.",
@@ -31,8 +37,8 @@ export const french: Record<string, string> = {
     "Saisissez la référence complète de l’apprenant à l’identique.",
   "No verified registration matches this reference.":
     "Aucune inscription vérifiée ne correspond à cette référence.",
-  "No verified portal registrations yet.":
-    "Aucune inscription vérifiée du portail pour le moment.",
+  "No verified portal registrations received by CRM yet.":
+    "Le CRM n’a encore reçu aucune inscription vérifiée du portail.",
   "Learner reference": "Référence de l’apprenant",
   Registered: "Inscrit",
   Reviewed: "Vérifié",

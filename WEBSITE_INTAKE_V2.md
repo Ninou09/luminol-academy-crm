@@ -98,7 +98,12 @@ phone numbers, Clerk IDs, clinical information or other fields are accepted.
 The authenticated owner-only list and review endpoints are
 `GET /api/owner/student-registrations` and
 `POST /api/owner/student-registrations/:learnerId/review` (empty JSON object).
-The latter marks review, not access. Ordinary Directors, Administrators,
+The owner list includes the Boolean `intake_configured`, computed from the
+same current active-owner and distinct credential configuration gate as
+registration intake. This is only local receiver configuration readiness;
+it does not prove that the Portal sender is enabled, connected, or has
+delivered data. No credential value or detailed configuration failure is
+returned. The review endpoint marks review, not access. Ordinary Directors, Administrators,
 secretaries and instructors cannot enumerate or review the registry. Workspace
 backup/reset and owner-account mutations are protected once bound.
 

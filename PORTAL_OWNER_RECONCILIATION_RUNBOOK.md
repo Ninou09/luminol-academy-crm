@@ -69,7 +69,13 @@ each status, capped at 100; the pending count includes all nondeleted pending
 registrations. Use the **Exact learner reference** search (then **Clear** to
 return to the default list) to find a known reference beyond the first 100.
 The optional guarded `learner_id` query accepts only one complete 25-character
-CUID; deleted/unknown references return no records.
+CUID; deleted/unknown references return no records. The owner-only
+`intake_configured` status describes the receiver's current local
+configuration gate, never successful delivery or connectivity. If the
+receiver is unavailable, an empty registry does not establish that no
+learners registered. Preserve already received records and hold
+reconciliation; never activate credentials or change permissions merely
+to clear this diagnostic.
 
 1. In fixture acceptance, simulate one valid registration through the isolated
    `POST /api/integrations/portal/registrations` test boundary. Contract v1

@@ -20,9 +20,21 @@ test("actual guarded registry query: exact older reference, default 100 and glob
   t.after(() => db.close());
   const old = process.env.CRM_OWNER_USER_ID;
   process.env.CRM_OWNER_USER_ID = "1";
+  // Dedicated synthetic fixture credentials; never use inherited provider keys.
+  process.env.PORTAL_REGISTRATION_TOKEN = "r".repeat(32);
+  process.env.N8N_INTAKE_TOKEN = "n".repeat(32);
+  process.env.PORTAL_ENQUIRY_STATUS_TOKEN = "s".repeat(32);
+  process.env.CRON_SECRET = "c".repeat(32);
   t.after(() => {
     if (old === undefined) delete process.env.CRM_OWNER_USER_ID;
     else process.env.CRM_OWNER_USER_ID = old;
+    for (const key of [
+      "PORTAL_REGISTRATION_TOKEN",
+      "N8N_INTAKE_TOKEN",
+      "PORTAL_ENQUIRY_STATUS_TOKEN",
+      "CRON_SECRET",
+    ])
+      delete process.env[key];
   });
   db.exec(`
     CREATE TABLE users(id INTEGER PRIMARY KEY,role TEXT NOT NULL,active INTEGER NOT NULL);
@@ -112,6 +124,7 @@ test("actual guarded registry query: exact older reference, default 100 and glob
   assert.equal(found.headers["Cache-Control"], "no-store");
   assert.deepEqual(found.data, {
     pending: 103,
+    intake_configured: true,
     records: [
       {
         learner_id: selected,
@@ -129,8 +142,32 @@ test("actual guarded registry query: exact older reference, default 100 and glob
   for (const id of [deleted, learner(999)])
     assert.deepEqual(lookup({ learner_id: id }).data, {
       pending: 103,
+      intake_configured: true,
       records: [],
     });
+  for (const token of [
+    "",
+    "too-short",
+    "x".repeat(257),
+    "n".repeat(32),
+    "s".repeat(32),
+    "c".repeat(32),
+  ]) {
+    process.env.PORTAL_REGISTRATION_TOKEN = token;
+    const diagnostic = lookup({ learner_id: selected });
+    assert.equal(diagnostic.status, 200);
+    assert.deepEqual(diagnostic.data, {
+      ...found.data,
+      intake_configured: false,
+    });
+    assert.deepEqual(Object.keys(diagnostic.data).sort(), [
+      "intake_configured",
+      "pending",
+      "records",
+    ]);
+  }
+  process.env.PORTAL_REGISTRATION_TOKEN = "r".repeat(32);
+  assert.deepEqual(lookup({ learner_id: selected }).data, found.data);
   for (const query of [
     { learner_id: "" },
     { learner_id: "abc" },
