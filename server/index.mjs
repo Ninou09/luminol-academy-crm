@@ -539,6 +539,10 @@ function fullState(u) {
     ? all("SELECT * FROM cohorts WHERE instructor_id=?", u.id)
     : all("SELECT * FROM cohorts");
   const cohortIds = new Set(cohorts.map((c) => c.id));
+  const enrollments = all("SELECT * FROM enrollments").filter((e) =>
+    cohortIds.has(e.cohort_id),
+  );
+  const enrollmentIds = new Set(enrollments.map((e) => e.id));
   const activities = all(
     "SELECT a.*,u.name user_name FROM activities a JOIN users u ON u.id=a.user_id ORDER BY a.id DESC",
   ).filter(
@@ -622,9 +626,7 @@ function fullState(u) {
     opportunities: canAdmissions(u) ? all("SELECT * FROM opportunities") : [],
     incoming: incomingInquiries(u),
     n8n: canAdmissions(u) ? n8nConnection() : undefined,
-    enrollments: all("SELECT * FROM enrollments").filter((e) =>
-      cohortIds.has(e.cohort_id),
-    ),
+    enrollments,
     waitlists: all("SELECT * FROM waitlists").filter((w) =>
       cohortIds.has(w.cohort_id),
     ),
@@ -651,8 +653,12 @@ function fullState(u) {
     placements: all(
       "SELECT * FROM placement_results ORDER BY taken_on DESC",
     ).filter((x) => ids.has(x.contact_id)),
-    grades: all("SELECT * FROM grades ORDER BY taken_on, id"),
-    certificates: all("SELECT * FROM certificates"),
+    grades: all("SELECT * FROM grades ORDER BY taken_on, id").filter((g) =>
+      enrollmentIds.has(g.enrollment_id),
+    ),
+    certificates: all("SELECT * FROM certificates").filter((c) =>
+      enrollmentIds.has(c.enrollment_id),
+    ),
     mailConfigured: mailConfigured(),
     integrations: {
       chargily: chargilyConfigured(),
@@ -3923,6 +3929,8 @@ write("/api/grades/bulk", teachRoles, (req) => {
 });
 del("/api/grades/:id", teachRoles, (req) => {
   const g = found("grades", req.params.id, "Mark");
+  const e = found("enrollments", g.enrollment_id, "Enrollment");
+  cohortAccess(req.user, e.cohort_id);
   drop("DELETE FROM grades WHERE id=?", g.id);
   return { ok: true };
 });
@@ -3985,6 +3993,7 @@ write(
   ["admin", "academic", "admissions", "instructor"],
   (req) => {
     const e = found("enrollments", req.params.id, "Enrollment");
+    cohortAccess(req.user, e.cohort_id);
     must(e.status === "Completed", "Complete the course first.");
     const existing = one(
       "SELECT * FROM certificates WHERE enrollment_id=?",
