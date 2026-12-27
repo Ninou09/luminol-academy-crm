@@ -16,7 +16,7 @@
     "@anthropic-ai/sdk": "^1.10.0",
     "@fontsource-variable/dm-sans": "^5.3.0",
     "@fontsource-variable/noto-sans-arabic": "^5.3.0",
-    "@vercel/blob": "^2.8.2",
+    "@vercel/blob": "^3.0.1",
     "express": "^5.1.0",
     "lucide-react": "^0.468.0",
     "qrcode-generator": "^1.4.4",
