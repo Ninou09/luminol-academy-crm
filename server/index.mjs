@@ -2880,7 +2880,12 @@ write(
               .n > 1,
           "At least one active administrator must remain.",
         );
+      }
+      // A staff account must start with fresh authentication after either
+      // deactivation or reactivation, including older stored sessions/links.
+      if (!active || active !== u.active) {
         run("DELETE FROM auth_sessions WHERE user_id=?", u.id);
+        run("DELETE FROM password_resets WHERE user_id=?", u.id);
       }
       run("UPDATE users SET active=? WHERE id=?", active, u.id);
     }
@@ -2931,6 +2936,7 @@ del("/api/users/:id", ["admin"], (req) => {
     "At least one active administrator must remain.",
   );
   run("DELETE FROM auth_sessions WHERE user_id=?", u.id);
+  run("DELETE FROM password_resets WHERE user_id=?", u.id);
   run("DELETE FROM saved_views WHERE user_id=?", u.id);
   run("DELETE FROM idempotency WHERE user_id=?", u.id);
   run("UPDATE cohorts SET instructor_id=NULL WHERE instructor_id=?", u.id);

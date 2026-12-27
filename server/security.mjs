@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { one, run, insert, now, hashPassword } from "./db.mjs";
+import { one, run, insert, now, hashPassword, transaction } from "./db.mjs";
 
 // --- Two-step sign-in (TOTP, compatible with Google Authenticator) ---------
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -120,31 +120,33 @@ export function installPasswordRecovery(app, { isHosted }) {
     try {
       const token = String(req.body?.token || "");
       const password = req.body?.password;
-      const row = one(
-        "SELECT * FROM password_resets WHERE token_hash=?",
-        hash(token),
-      );
-      if (!row || row.used || row.expires < Date.now())
-        throw Object.assign(
-          new Error("This link has expired. Ask for a new one."),
-          { status: 400 },
+      transaction(() => {
+        const row = one(
+          "SELECT r.* FROM password_resets r JOIN users u ON u.id=r.user_id WHERE r.token_hash=? AND u.active=1",
+          hash(token),
         );
-      if (
-        typeof password !== "string" ||
-        password.length < 10 ||
-        password.length > 200
-      )
-        throw Object.assign(
-          new Error("The password needs at least 10 characters."),
-          { status: 400 },
+        if (!row || row.used || row.expires < Date.now())
+          throw Object.assign(
+            new Error("This link has expired. Ask for a new one."),
+            { status: 400 },
+          );
+        if (
+          typeof password !== "string" ||
+          password.length < 10 ||
+          password.length > 200
+        )
+          throw Object.assign(
+            new Error("The password needs at least 10 characters."),
+            { status: 400 },
+          );
+        run(
+          "UPDATE users SET password_hash=? WHERE id=?",
+          hashPassword(password),
+          row.user_id,
         );
-      run(
-        "UPDATE users SET password_hash=? WHERE id=?",
-        hashPassword(password),
-        row.user_id,
-      );
-      run("UPDATE password_resets SET used=1 WHERE user_id=?", row.user_id);
-      run("DELETE FROM auth_sessions WHERE user_id=?", row.user_id);
+        run("UPDATE password_resets SET used=1 WHERE user_id=?", row.user_id);
+        run("DELETE FROM auth_sessions WHERE user_id=?", row.user_id);
+      });
       res.json({ ok: true });
     } catch (e) {
       next(e);
