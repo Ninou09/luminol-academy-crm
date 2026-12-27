@@ -32,3 +32,10 @@ jobs:
       - name: Run isolated CRM tests
         run: npm test
         timeout-minutes: 5
+
+      # Surface existing runtime advisories without suppressing the audit result.
+      # Keep the draft release blocked pending review/remediation of high/critical findings.
+      - name: Report production dependency vulnerabilities
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+        timeout-minutes: 2
