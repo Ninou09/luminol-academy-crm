@@ -301,6 +301,18 @@ function indexHistory(history, ownerId, asOfMs) {
   }
   return seen;
 }
+// Structural fixture history check for offline receipt readers; never proves
+// actual owner identity, financial authority, or external delivery.
+export function isSyntheticOwnerAccessAuditHistory(history) {
+  if (!Array.isArray(history)) return false;
+  if (!history.length) return true;
+  const ownerId = history[0]?.ownerId;
+  return (
+    positive(ownerId) &&
+    indexHistory(history, ownerId, Number.MAX_SAFE_INTEGER) !== null
+  );
+}
+
 function indexNext(seen, row) {
   const { command: c, binding: b } = row;
   if (seen.commands.has(c.command_id)) return "command-conflict";
