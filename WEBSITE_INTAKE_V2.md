@@ -75,3 +75,37 @@ SQLite route handler. Enable and verify the actual service only after the
 separate portal and CRM preview environments are confirmed.
 
 The isolated HTTP boundary test (`node --test tests/portal-http-boundary.test.mjs` after `npm run build`) starts the actual CRM Express server on an ephemeral loopback port with an in-memory SQLite workspace and generated test-only credentials. It verifies separate service credentials, replay/conflict, actual HTTP no-store status, staff session authorization, cross-origin rejection and logout. It never uses hosted data or provider keys.
+
+## Owner-only verified registration registry (local foundation)
+
+The preview includes a distinct registration receiver, disabled until an explicitly
+verified immutable active CRM Director ID is configured as `CRM_OWNER_USER_ID` and
+an independent server-only `PORTAL_REGISTRATION_TOKEN` is configured. The first
+valid explicit binding is persisted and cannot be changed through the CRM. Removing
+or changing configuration fails closed; owner transfer/recovery is a separate
+approved operation. No automatic first-admin designation, contact association,
+learner role elevation, enrollment or external communications occur.
+
+`POST /api/integrations/portal/registrations` accepts exactly six fields:
+`contract_version: 1`, `external_id: "website:registration:<learner_id>"`,
+`learner_id` (opaque website Prisma CUID), `event: "VERIFIED_STUDENT_REGISTERED"`,
+`verified_at` (canonical UTC ISO timestamp), and `scope: "ACCOUNT_ADMINISTRATION_ONLY"`.
+For deletion use `event: "VERIFIED_STUDENT_DELETED"` and
+`external_id: "website:registration-deleted:<learner_id>"`. Duplicate identical
+operations return the same learner record with its current lifecycle state; changed timestamps conflict.
+Deletion is terminal, even when delivered before registration. No names, emails,
+phone numbers, Clerk IDs, clinical information or other fields are accepted.
+The authenticated owner-only list and review endpoints are
+`GET /api/owner/student-registrations` and
+`POST /api/owner/student-registrations/:learnerId/review` (empty JSON object).
+The latter marks review, not access. Ordinary Directors, Administrators,
+secretaries and instructors cannot enumerate or review the registry. Workspace
+backup/reset and owner-account mutations are protected once bound.
+
+Synthetic local tests only. Do not configure production credentials or enable a
+sender until the account-data boundary, owner identity, isolated preview database,
+backup/restore and end-to-end authorization are expressly verified and approved.
+Actual access assignment, safe participant-only Zoom links and reward rules
+(verified paid enrollment plus verified attended Zoom session) need separate
+portal-side controls and evidence. No purchases, coins, links or actual learner
+access are granted by this receiver.

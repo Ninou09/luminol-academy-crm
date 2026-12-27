@@ -115,6 +115,7 @@ import Forms from "./forms";
 import { AttendancePage } from "./academy";
 import { CampaignsPage } from "./growth";
 import Profile from "./profile";
+import { StudentRegistrations } from "./student-registrations";
 
 const nav = [
   ["Today", CalendarCheck],
@@ -125,6 +126,7 @@ const nav = [
   ["Messages", MessagesSquare],
   ["Admissions", Kanban],
   ["Students", Users],
+  ["Student registrations", Users],
   ["Calendar", CalendarDays],
   ["Attendance", ClipboardCheck],
   ["Programs & Cohorts", GraduationCap],
@@ -142,6 +144,7 @@ const navByRole: Record<string, string[]> = {
     "Messages",
     "Admissions",
     "Students",
+    "Student registrations",
     "Calendar",
     "Attendance",
     "Programs & Cohorts",
@@ -415,6 +418,7 @@ export default function App() {
   const visibleNav = nav.filter(
     ([name]) =>
       allowed.includes(name) &&
+      !(name === "Student registrations" && !data.permissions.ownerRegistry) &&
       !(name === "Admissions" && !data.permissions.admissions) &&
       !(name === "Payments" && !data.permissions.editFinance) &&
       !(name === "Attendance" && !data.permissions.attendance) &&
@@ -435,6 +439,9 @@ export default function App() {
     ) : (
       <Students />
     ),
+    "Student registrations": data.permissions.ownerRegistry ? (
+      <StudentRegistrations />
+    ) : null,
     "Programs & Cohorts": <Programs />,
     Calendar: (
       <>

@@ -1,5 +1,13 @@
 import express from "express";
 import { installPortalEnquiryStatus } from "./portal-enquiry-status.mjs";
+import {
+  installPortalRegistrations,
+  installOwnerRegistrationRoutes,
+  isRegistryOwner,
+  protectRegistryOwner,
+  protectRegistryOwnerRole,
+  protectRegistryBackupOrReset,
+} from "./portal-registration-registry.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -191,6 +199,7 @@ const permissions = (u) => ({
   expenses: ["admin", "finance", "manager"].includes(u.role),
   attendance: ["admin", "academic", "instructor", "manager"].includes(u.role),
   admin: u.role === "admin",
+  ownerRegistry: isRegistryOwner(u),
   write: true,
   canDelete: rightOf(u, "delete") !== false,
   canExport: rightOf(u, "export") !== false,
@@ -313,6 +322,7 @@ const write = (path, roles, fn, method = "post") =>
   });
 installN8nIntake(app);
 installPortalEnquiryStatus(app);
+installPortalRegistrations(app);
 installPublicBooking(app);
 installPasswordRecovery(app, { isHosted });
 installPublicIntegrations(app, { isHosted });
@@ -448,6 +458,7 @@ app.use("/api", (req, res, next) => {
   req.user = session;
   next();
 });
+installOwnerRegistrationRoutes(app);
 app.post("/api/logout", (req, res) => {
   const token = (req.headers.cookie || "")
     .split(";")
@@ -1772,6 +1783,8 @@ write(
     const role = req.body.role;
     must(assignableRoles.includes(role), "Choose a valid staff role.");
     staffScope(req, u.role, role);
+    protectRegistryOwner(req.user, u.id);
+    protectRegistryOwnerRole(u.id, role);
     if (u.role === "admin" && role !== "admin")
       must(
         one("SELECT COUNT(*) n FROM users WHERE role='admin'").n > 1,
@@ -2837,6 +2850,7 @@ write(
   (req) => {
     const u = found("users", req.params.id, "Staff member");
     staffScope(req, u.role);
+    protectRegistryOwner(req.user, u.id);
     const b = req.body;
     const email =
       b.email != null ? staffEmail(b.email, u.id) || u.email : u.email;
@@ -2875,6 +2889,7 @@ write(
 write("/api/users/:id/password", ["admin", "manager"], (req) => {
   const u = found("users", req.params.id, "Staff member");
   staffScope(req, u.role);
+  protectRegistryOwner(req.user, u.id);
   must(
     !u.email.endsWith("@no-login.local"),
     "Add a real email for this person first so they can sign in.",
@@ -2896,6 +2911,7 @@ write("/api/users/:id/password", ["admin", "manager"], (req) => {
 });
 del("/api/users/:id", ["admin"], (req) => {
   const u = found("users", req.params.id, "Staff member");
+  protectRegistryOwner(req.user, u.id);
   must(u.id !== req.user.id, "You cannot delete your own account.");
   must(
     u.role !== "admin" ||
@@ -2970,6 +2986,7 @@ write(
 
 // Clean start: remove every sample record, keep leads that came from Google/n8n.
 write("/api/admin/clean-start", ["admin"], (req) => {
+  protectRegistryBackupOrReset(req.user);
   must(
     req.body.confirm === "DELETE",
     "Type DELETE to confirm that all sample data should be removed.",
@@ -2992,6 +3009,7 @@ write("/api/admin/import-workbook", ["admin"], (req) => {
     "This file has no Contacts sheet.",
   );
   if (replace) {
+    protectRegistryBackupOrReset(req.user);
     cleanStart(req.user.id);
     // The demo sign-in address becomes the academy's own.
     if (
@@ -3294,6 +3312,7 @@ write(
 app.get("/api/admin/backup", async (req, res, next) => {
   try {
     allow(req, ["admin"]);
+    protectRegistryBackupOrReset(req.user);
     const folder = await mkdtemp(join(tmpdir(), "luminol-backup-"));
     const file = join(folder, "backup.sqlite");
     try {
@@ -3658,6 +3677,7 @@ write("/api/account/2fa/disable", allStaff, (req) => {
 });
 write("/api/users/:id/2fa/reset", ["admin"], (req) => {
   const u = found("users", req.params.id, "Staff member");
+  protectRegistryOwner(req.user, u.id);
   run("UPDATE users SET totp_enabled=0, totp_secret='' WHERE id=?", u.id);
   audit(
     req.user.id,

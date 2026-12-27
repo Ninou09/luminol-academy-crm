@@ -1,3 +1,4 @@
+import { protectRegistryOwner } from "./portal-registration-registry.mjs";
 /**
  * Platform tools: inbox, automation builder, custom fields, tags, segments,
  * own forms, document templates, comments and notifications, calendar feed,
@@ -2312,6 +2313,7 @@ export function installPlatform(app, h) {
     ["admin"],
     (req) => {
       const u = found("users", req.params.id, "Staff member");
+      protectRegistryOwner(req.user, u.id);
       const r = req.body.rights || {};
       const rights = {};
       for (const k of ["finance", "delete", "export", "phones"])

@@ -1,4 +1,17 @@
 export const arabic: Record<string, string> = {
+  "Student registrations": "تسجيلات الطلبة",
+  "Owner-only review of verified portal registrations. Reviewing does not grant student access.":
+    "مراجعة تسجيلات البوابة الموثّقة مخصّصة للمالك فقط. المراجعة لا تمنح الطالب حق الوصول.",
+  "Pending review": "بانتظار المراجعة",
+  "Registration registry unavailable. Try again.":
+    "سجل التسجيلات غير متاح. حاول مجددًا.",
+  "Latest 100 registrations. Contact details and access grants are not included.":
+    "أحدث 100 تسجيل. لا تتضمن بيانات الاتصال أو صلاحيات الوصول.",
+  "No verified portal registrations yet.":
+    "لا توجد تسجيلات موثّقة في البوابة بعد.",
+  "Learner reference": "مرجع المتعلّم",
+  Registered: "تاريخ التسجيل",
+  Reviewed: "تمت المراجعة",
   "Import legacy leads? Website v2 enquiries require individual review.": "استيراد الطلبات القديمة؟ تتطلب طلبات الموقع الجديدة مراجعة كل طلب على حدة.",
   "Website enquiry · reply only": "طلب موقع · الرد فقط",
   "Reply consent recorded for this enquiry only. No marketing permission.": "الموافقة على الرد خاصة بهذا الطلب فقط. لا توجد موافقة على التسويق.",

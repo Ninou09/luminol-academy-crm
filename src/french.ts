@@ -1,5 +1,18 @@
 /** French interface (Algeria). Keys are the English source texts. */
 export const french: Record<string, string> = {
+  "Student registrations": "Inscriptions étudiantes",
+  "Owner-only review of verified portal registrations. Reviewing does not grant student access.":
+    "Inscriptions vérifiées du portail réservées au propriétaire. La vérification ne donne aucun accès étudiant.",
+  "Pending review": "En attente de vérification",
+  "Registration registry unavailable. Try again.":
+    "Registre des inscriptions indisponible. Réessayez.",
+  "Latest 100 registrations. Contact details and access grants are not included.":
+    "Les 100 dernières inscriptions. Aucune coordonnée ni autorisation d’accès.",
+  "No verified portal registrations yet.":
+    "Aucune inscription vérifiée du portail pour le moment.",
+  "Learner reference": "Référence de l’apprenant",
+  Registered: "Inscrit",
+  Reviewed: "Vérifié",
   "Import legacy leads? Website v2 enquiries require individual review.": "Importer les demandes anciennes ? Les nouvelles demandes du site doivent être examinées individuellement.",
   "Website enquiry · reply only": "Demande du site · réponse uniquement",
   "Reply consent recorded for this enquiry only. No marketing permission.": "Consentement à la réponse pour cette demande uniquement. Aucune autorisation marketing.",
