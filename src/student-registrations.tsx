@@ -34,19 +34,39 @@ export function StudentRegistrations() {
   const [associating, setAssociating] = useState<Registration | null>(null);
   const [contactId, setContactId] = useState("");
   const [selection, setSelection] = useState<Selection | null>(null);
+  const [identityCorroborated, setIdentityCorroborated] = useState(false);
   const [associationError, setAssociationError] = useState(false);
   const selectedContact = data.contacts.find(
     (contact) => String(contact.id) === contactId,
   );
+  const selectionMatches = Boolean(
+    associating &&
+    selection &&
+    selectedContact &&
+    selection.learner_id === associating.learner_id &&
+    selection.contact_id === selectedContact.id &&
+    selection.contact_created_at === selectedContact.created_at,
+  );
+  useEffect(() => {
+    if (!selectionMatches) setIdentityCorroborated(false);
+  }, [selectionMatches]);
+  function closeAssociation() {
+    setAssociating(null);
+    setSelection(null);
+    setIdentityCorroborated(false);
+  }
   function startAssociation(record: Registration) {
     setAssociating(record);
     setContactId("");
     setSelection(null);
+    setIdentityCorroborated(false);
     setAssociationError(false);
   }
   async function prepareAssociation() {
     if (!associating || !selectedContact) return;
     setBusy(true);
+    setSelection(null);
+    setIdentityCorroborated(false);
     setAssociationError(false);
     try {
       const response = await api(
@@ -58,7 +78,8 @@ export function StudentRegistrations() {
       );
       if (
         response.selection.learner_id !== associating.learner_id ||
-        response.selection.contact_id !== selectedContact.id
+        response.selection.contact_id !== selectedContact.id ||
+        response.selection.contact_created_at !== selectedContact.created_at
       )
         throw new Error("Selection changed");
       setSelection(response.selection);
@@ -73,10 +94,8 @@ export function StudentRegistrations() {
     if (
       !associating ||
       !selection ||
-      !selectedContact ||
-      selection.learner_id !== associating.learner_id ||
-      selection.contact_id !== selectedContact.id ||
-      selection.contact_created_at !== selectedContact.created_at
+      !selectionMatches ||
+      !identityCorroborated
     )
       return;
     setBusy(true);
@@ -90,10 +109,10 @@ export function StudentRegistrations() {
           confirm: true,
         },
       );
-      setAssociating(null);
-      setSelection(null);
+      closeAssociation();
       await load();
     } catch {
+      setIdentityCorroborated(false);
       setAssociationError(true);
       setBusy(false);
     }
@@ -135,13 +154,18 @@ export function StudentRegistrations() {
     <>
       <PageHead
         title="Student registrations"
-        subtitle="Owner-only review of verified portal registrations. Reviewing does not grant student access."
+        subtitle="Owner-only review of verified portal registrations. Pending, reviewed and associated records do not grant student access."
       >
         <Button onClick={() => void load()} disabled={busy}>
           {t("Refresh")}
         </Button>
       </PageHead>
       <section className="card" aria-label={t("Student registrations")}>
+        <p>
+          {t(
+            "Use the exact reference from the learner’s verified Portal account via an approved private handoff. A matching name is not proof of identity.",
+          )}
+        </p>
         <form
           className="toolbar"
           onSubmit={(event) => {
@@ -305,10 +329,7 @@ export function StudentRegistrations() {
         <Dialog
           title={t("Associate existing contact")}
           onClose={() => {
-            if (!busy) {
-              setAssociating(null);
-              setSelection(null);
-            }
+            if (!busy) closeAssociation();
           }}
         >
           <p>
@@ -316,7 +337,7 @@ export function StudentRegistrations() {
           </p>
           <p>
             {t(
-              "Choose the exact existing CRM contact. This association is permanent and does not grant student access.",
+              "Choose only the independently corroborated existing CRM contact. If uncertain, cancel. The association is permanent and does not grant student access.",
             )}
           </p>
           <label>
@@ -327,6 +348,7 @@ export function StudentRegistrations() {
               onChange={(e) => {
                 setContactId(e.target.value);
                 setSelection(null);
+                setIdentityCorroborated(false);
                 setAssociationError(false);
               }}
             >
@@ -345,38 +367,59 @@ export function StudentRegistrations() {
               )}
             </p>
           )}
-          {selection && selectedContact && (
-            <div role="status">
-              <p>
-                #{selection.contact_id} · <bdi>{selectedContact.name}</bdi>
-              </p>
-              <p>
-                {t("CRM contact reference")}:{" "}
-                <bdi>{selection.contact_reference}</bdi>
-              </p>
-              <p>
-                {t(
-                  "Confirm only if this is the same learner. This cannot be reassigned.",
-                )}
-              </p>
-            </div>
+          {selection && !selectionMatches && (
+            <p role="alert">
+              {t(
+                "The selected contact changed. Verify the current contact again before confirming.",
+              )}
+            </p>
+          )}
+          {selectionMatches && selection && selectedContact && (
+            <>
+              <div role="status">
+                <p>
+                  #{selection.contact_id} · <bdi>{selectedContact.name}</bdi>
+                </p>
+                <p>
+                  {t("CRM contact reference")}:{" "}
+                  <bdi>{selection.contact_reference}</bdi>
+                </p>
+                <p>
+                  {t(
+                    "Confirm only if this is the same learner. This cannot be reassigned.",
+                  )}
+                </p>
+              </div>
+              <label className="check-field full">
+                <input
+                  type="checkbox"
+                  checked={identityCorroborated}
+                  disabled={busy}
+                  onChange={(event) =>
+                    setIdentityCorroborated(event.target.checked)
+                  }
+                />
+                <span>
+                  {t(
+                    "I independently verified that this exact learner reference and selected CRM contact belong to the same person.",
+                  )}
+                </span>
+              </label>
+            </>
           )}
           <div className="heading-actions">
             <Button
               type="button"
               disabled={busy}
               variant="ghost"
-              onClick={() => {
-                setAssociating(null);
-                setSelection(null);
-              }}
+              onClick={closeAssociation}
             >
               {t("Cancel")}
             </Button>
-            {selection ? (
+            {selectionMatches ? (
               <Button
                 type="button"
-                disabled={busy}
+                disabled={busy || !identityCorroborated}
                 onClick={() => void confirmAssociation()}
               >
                 {t("Confirm permanent association")}

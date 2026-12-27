@@ -1,6 +1,7 @@
 export const arabic: Record<string, string> = {
   "Associate existing contact": "ربط جهة اتصال موجودة",
-  "Choose the exact existing CRM contact. This association is permanent and does not grant student access.": "اختر سجل جهة الاتصال الصحيح في نظام الإدارة. الربط دائم ولا يمنح الطالب صلاحية الوصول.",
+  "Choose only the independently corroborated existing CRM contact. If uncertain, cancel. The association is permanent and does not grant student access.":
+    "اختر فقط جهة الاتصال الموجودة في نظام الإدارة التي تحقّقت من هويتها بشكل مستقل. عند الشك، ألغِ العملية. الربط دائم ولا يمنح الطالب صلاحية الوصول.",
   "Select existing contact": "اختيار جهة اتصال موجودة",
   "Choose a contact": "اختر جهة اتصال",
   "Association could not be saved. Check the selected contact and try again.": "تعذّر حفظ الربط. تحقّق من جهة الاتصال المختارة وحاول مجددًا.",
@@ -11,8 +12,14 @@ export const arabic: Record<string, string> = {
   "Associated": "تم الربط",
   "Associated contact removed": "حُذفت جهة الاتصال المرتبطة",
   "Student registrations": "تسجيلات الطلبة",
-  "Owner-only review of verified portal registrations. Reviewing does not grant student access.":
-    "مراجعة تسجيلات البوابة الموثّقة مخصّصة للمالك فقط. المراجعة لا تمنح الطالب حق الوصول.",
+  "Owner-only review of verified portal registrations. Pending, reviewed and associated records do not grant student access.":
+    "مراجعة تسجيلات البوابة الموثّقة مخصّصة للمالك فقط. حالات انتظار المراجعة والمراجعة والربط لا تمنح الطالب صلاحية الوصول.",
+  "Use the exact reference from the learner’s verified Portal account via an approved private handoff. A matching name is not proof of identity.":
+    "استخدم مرجع حساب المتعلّم الموثّق في البوابة كما هو، عبر قناة خاصة معتمدة. تطابق الاسم لا يثبت الهوية.",
+  "The selected contact changed. Verify the current contact again before confirming.":
+    "تغيّرت جهة الاتصال المختارة. تحقّق من جهة الاتصال الحالية من جديد قبل التأكيد.",
+  "I independently verified that this exact learner reference and selected CRM contact belong to the same person.":
+    "أؤكد أنني تحقّقت بشكل مستقل من أن مرجع المتعلّم الدقيق هذا وجهة الاتصال المختارة في نظام الإدارة يخصّان الشخص نفسه.",
   "Pending review": "بانتظار المراجعة",
   "Registration registry unavailable. Try again.":
     "سجل التسجيلات غير متاح. حاول مجددًا.",

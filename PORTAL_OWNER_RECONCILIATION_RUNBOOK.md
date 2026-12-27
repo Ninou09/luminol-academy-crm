@@ -112,8 +112,12 @@ CUID; deleted/unknown references return no records.
    the returned immutable `crm-contact-...` reference and exact selected
    learner/contact. If they differ, cancel; if the selection is stale, refresh
    and reverify from the trusted source.
-6. Only the owner presses **Confirm permanent association** after exact
-   corroboration. The association route enforces one-to-one immutable identity
+6. Only the owner checks the explicit independent-corroboration statement
+   for the exact prepared learner reference and selected contact before
+   pressing **Confirm permanent association**. The checkbox clears on a
+   changed/reprepared selection or failed confirmation. It is an owner
+   attestation, not automatic identity proof or a new server authority;
+   if corroboration is unavailable, cancel. The association route enforces one-to-one immutable identity
    and explicit confirmation. Check the registry shows **Associated** with the
    expected opaque contact reference. A same exact saved association is
    idempotent. Associated contacts cannot be silently merged, reassigned or

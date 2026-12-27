@@ -1,7 +1,8 @@
 /** French interface (Algeria). Keys are the English source texts. */
 export const french: Record<string, string> = {
   "Associate existing contact": "Associer un contact existant",
-  "Choose the exact existing CRM contact. This association is permanent and does not grant student access.": "Choisissez précisément le contact CRM existant. Cette association est permanente et ne donne aucun accès étudiant.",
+  "Choose only the independently corroborated existing CRM contact. If uncertain, cancel. The association is permanent and does not grant student access.":
+    "Choisissez uniquement le contact CRM existant dont vous avez corroboré l’identité de façon indépendante. En cas de doute, annulez. L’association est permanente et ne donne aucun accès étudiant.",
   "Select existing contact": "Sélectionner un contact existant",
   "Choose a contact": "Choisir un contact",
   "Association could not be saved. Check the selected contact and try again.": "Impossible d’enregistrer l’association. Vérifiez le contact sélectionné et réessayez.",
@@ -12,8 +13,14 @@ export const french: Record<string, string> = {
   "Associated": "Associé",
   "Associated contact removed": "Contact associé supprimé",
   "Student registrations": "Inscriptions étudiantes",
-  "Owner-only review of verified portal registrations. Reviewing does not grant student access.":
-    "Inscriptions vérifiées du portail réservées au propriétaire. La vérification ne donne aucun accès étudiant.",
+  "Owner-only review of verified portal registrations. Pending, reviewed and associated records do not grant student access.":
+    "Inscriptions vérifiées du portail réservées au propriétaire. Les états en attente, vérifié et associé ne donnent aucun accès étudiant.",
+  "Use the exact reference from the learner’s verified Portal account via an approved private handoff. A matching name is not proof of identity.":
+    "Utilisez la référence exacte du compte vérifié de l’apprenant sur le portail, transmise par un canal privé approuvé. Un nom identique ne prouve pas l’identité.",
+  "The selected contact changed. Verify the current contact again before confirming.":
+    "Le contact sélectionné a changé. Vérifiez de nouveau le contact actuel avant de confirmer.",
+  "I independently verified that this exact learner reference and selected CRM contact belong to the same person.":
+    "J’ai vérifié de façon indépendante que cette référence exacte et le contact CRM sélectionné correspondent à la même personne.",
   "Pending review": "En attente de vérification",
   "Registration registry unavailable. Try again.":
     "Registre des inscriptions indisponible. Réessayez.",
