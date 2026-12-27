@@ -1,5 +1,24 @@
 /** French interface (Algeria). Keys are the English source texts. */
 export const french: Record<string, string> = {
+  "Owner reconciliation overview": "Vue de suivi du propriétaire",
+  "Counts cover registrations already received by CRM, excluding deleted accounts. The registry may not include all Portal accounts.":
+    "Les chiffres concernent les inscriptions déjà reçues par le CRM, hors comptes supprimés. Le registre peut ne pas inclure tous les comptes du portail.",
+  "Registrations received": "Inscriptions reçues",
+  "Reviewed without association": "Vérifiés sans association",
+  Unavailable: "Indisponible",
+  "Application review": "Revue des demandes",
+  "Pending CRM inquiries": "Demandes CRM en attente",
+  "Review these separate CRM inquiries in Admissions; they are not automatically linked to Portal accounts.":
+    "Examinez ces demandes CRM dans les admissions. Elles ne sont pas automatiquement liées aux comptes du portail.",
+  "Payment evidence": "Justificatifs de paiement",
+  "Verified payment evidence for Portal access is not available here. Review local payment records separately.":
+    "Les justificatifs de paiement vérifiés pour l’accès au portail ne sont pas disponibles ici. Examinez séparément les paiements CRM.",
+  "Portal course access": "Accès aux formations du portail",
+  "CRM enrollment does not grant Portal access. Live access decisions and receipts are not available here.":
+    "Une inscription au CRM ne donne pas accès au portail. Les décisions d’accès effectives et leurs accusés de réception ne sont pas disponibles ici.",
+  "Verified Zoom attendance": "Présence Zoom vérifiée",
+  "Staff attendance records in CRM are not proof of Zoom participation. Verified Zoom attendance is not available here.":
+    "Les présences saisies par l’équipe dans le CRM ne prouvent pas la participation à Zoom. La présence Zoom vérifiée n’est pas disponible ici.",
   "Associate existing contact": "Associer un contact existant",
   "Choose only the independently corroborated existing CRM contact. If uncertain, cancel. The association is permanent and does not grant student access.":
     "Choisissez uniquement le contact CRM existant dont vous avez corroboré l’identité de façon indépendante. En cas de doute, annulez. L’association est permanente et ne donne aucun accès étudiant.",

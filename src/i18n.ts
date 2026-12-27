@@ -1,4 +1,23 @@
 export const arabic: Record<string, string> = {
+  "Owner reconciliation overview": "لوحة متابعة المالك",
+  "Counts cover registrations already received by CRM, excluding deleted accounts. The registry may not include all Portal accounts.":
+    "تشمل الأعداد التسجيلات التي استلمها نظام الإدارة بالفعل، باستثناء الحسابات المحذوفة. قد لا يشمل السجل جميع حسابات البوابة.",
+  "Registrations received": "التسجيلات المستلمة",
+  "Reviewed without association": "تمت المراجعة دون ربط",
+  Unavailable: "غير متاح",
+  "Application review": "مراجعة الطلبات",
+  "Pending CRM inquiries": "طلبات الاستفسار المعلقة في نظام الإدارة",
+  "Review these separate CRM inquiries in Admissions; they are not automatically linked to Portal accounts.":
+    "راجع هذه الطلبات المنفصلة في قسم التسجيلات. لا تُربط تلقائيًا بحسابات البوابة.",
+  "Payment evidence": "إثبات الدفع",
+  "Verified payment evidence for Portal access is not available here. Review local payment records separately.":
+    "إثبات الدفع الموثّق لصلاحية دخول البوابة غير متاح هنا. راجع سجلات الدفع المحلية بشكل منفصل.",
+  "Portal course access": "صلاحية دخول دورات البوابة",
+  "CRM enrollment does not grant Portal access. Live access decisions and receipts are not available here.":
+    "التسجيل في نظام الإدارة لا يمنح صلاحية دخول البوابة. قرارات الوصول الفعلية وإيصالاتها غير متاحة هنا.",
+  "Verified Zoom attendance": "حضور Zoom الموثّق",
+  "Staff attendance records in CRM are not proof of Zoom participation. Verified Zoom attendance is not available here.":
+    "سجلات الحضور التي يدخلها فريق نظام الإدارة ليست إثباتًا للمشاركة في Zoom. بيانات الحضور الموثّقة من Zoom غير متاحة هنا.",
   "Associate existing contact": "ربط جهة اتصال موجودة",
   "Choose only the independently corroborated existing CRM contact. If uncertain, cancel. The association is permanent and does not grant student access.":
     "اختر فقط جهة الاتصال الموجودة في نظام الإدارة التي تحقّقت من هويتها بشكل مستقل. عند الشك، ألغِ العملية. الربط دائم ولا يمنح الطالب صلاحية الوصول.",

@@ -22,10 +22,124 @@ type Selection = {
 };
 type Registry = {
   pending: number;
+  registration_counts?: {
+    received: number;
+    reviewed_unassociated: number;
+    associated: number;
+    association_removed: number;
+  };
   intake_configured?: boolean;
   records: Registration[];
 };
 const learnerReferencePattern = /^c[a-z0-9]{24}$/;
+
+// Display only locally observable counts. The release-gated evidence and
+// entitlement workflows must never be inferred from ordinary CRM records.
+export function OwnerReviewOverview({
+  registry,
+  loading = false,
+}: {
+  registry: Registry | null;
+  loading?: boolean;
+}) {
+  const { t, data, go } = useApp();
+  if (!data.permissions.ownerRegistry) return null;
+  const counts = registry?.registration_counts;
+  const displayCount = (value: number | undefined, waiting = false) =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? (
+      <bdi>{value}</bdi>
+    ) : (
+      t(waiting ? "Loading…" : "Unavailable")
+    );
+  const registrationCards = [
+    { title: "Registrations received", value: counts?.received },
+    { title: "Pending review", value: registry?.pending },
+    {
+      title: "Reviewed without association",
+      value: counts?.reviewed_unassociated,
+    },
+    { title: "Associated", value: counts?.associated },
+    { title: "Associated contact removed", value: counts?.association_removed },
+  ];
+  const workflows = [
+    {
+      title: "Application review",
+      status: displayCount(
+        data.permissions.admissions ? data.n8n?.pending : undefined,
+      ),
+      label: "Pending CRM inquiries",
+      note: "Review these separate CRM inquiries in Admissions; they are not automatically linked to Portal accounts.",
+      destination: "Admissions",
+      allowed: data.permissions.admissions,
+    },
+    {
+      title: "Payment evidence",
+      status: t("Unavailable"),
+      note: "Verified payment evidence for Portal access is not available here. Review local payment records separately.",
+      destination: "Payments",
+      allowed: data.permissions.editFinance,
+    },
+    {
+      title: "Portal course access",
+      status: t("Unavailable"),
+      note: "CRM enrollment does not grant Portal access. Live access decisions and receipts are not available here.",
+      destination: "Programs & Cohorts",
+      allowed: data.permissions.admin,
+    },
+    {
+      title: "Verified Zoom attendance",
+      status: t("Unavailable"),
+      note: "Staff attendance records in CRM are not proof of Zoom participation. Verified Zoom attendance is not available here.",
+      destination: "Attendance",
+      allowed: data.permissions.attendance,
+    },
+  ];
+  return (
+    <section className="panel" aria-labelledby="owner-reconciliation-title">
+      <div className="panel-heading">
+        <div>
+          <h2 id="owner-reconciliation-title">
+            {t("Owner reconciliation overview")}
+          </h2>
+          <p>
+            {t(
+              "Counts cover registrations already received by CRM, excluding deleted accounts. The registry may not include all Portal accounts.",
+            )}
+          </p>
+        </div>
+      </div>
+      <div className="status-grid" role="status" aria-live="polite">
+        {registrationCards.map(({ title, value }) => (
+          <div className="status-card" key={title}>
+            <small>{t(title)}</small>
+            <strong>{displayCount(value, loading)}</strong>
+          </div>
+        ))}
+      </div>
+      <div className="status-grid">
+        {workflows.map(
+          ({ title, status, label, note, destination, allowed }) => (
+            <div className="status-card" key={title}>
+              <small>{t(title)}</small>
+              <strong>{status}</strong>
+              {label && <small>{t(label)}</small>}
+              <p className="form-hint">{t(note)}</p>
+              {allowed && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => go(destination)}
+                >
+                  {t(destination)}
+                </Button>
+              )}
+            </div>
+          ),
+        )}
+      </div>
+    </section>
+  );
+}
 
 export function StudentRegistrations() {
   const { t, date, data } = useApp();
@@ -164,6 +278,7 @@ export function StudentRegistrations() {
           {t("Refresh")}
         </Button>
       </PageHead>
+      <OwnerReviewOverview registry={registry} loading={busy} />
       <section className="card" aria-label={t("Student registrations")}>
         <p>
           {t(

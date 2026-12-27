@@ -121,6 +121,14 @@ async function start(t, configured = true, options = {}) {
 }
 const route = "/api/integrations/portal/registrations";
 const ownerRoute = "/api/owner/student-registrations";
+const emptyRegistrationCounts = {
+  received: 0,
+  reviewed_unassociated: 0,
+  associated: 0,
+  association_removed: 0,
+};
+const newRegistrationCounts = { ...emptyRegistrationCounts, received: 1 };
+
 const learner = (letter) => "c" + letter.repeat(24);
 const event = (
   id,
@@ -208,6 +216,7 @@ test(
     assert.equal(state.users.length, 1);
     assert.deepEqual((await list(owner)).data, {
       pending: 1,
+      registration_counts: newRegistrationCounts,
       intake_configured: true,
       records: [
         {
@@ -225,6 +234,7 @@ test(
     assert.deepEqual(exact.data, (await list(owner)).data);
     assert.deepEqual((await exactLookup(b)).data, {
       pending: 1,
+      registration_counts: newRegistrationCounts,
       intake_configured: true,
       records: [],
     });
@@ -265,6 +275,7 @@ test(
         assert.equal(denied.status, 403);
         assert.equal(denied.data.records, undefined);
         assert.equal(denied.data.intake_configured, undefined);
+        assert.equal(denied.data.registration_counts, undefined);
       }
       assert.equal((await review(a, cookie)).status, 403);
       if (role === "admin") {
@@ -297,6 +308,13 @@ test(
     assert.ok(marked.data.record.reviewed_at);
     assert.deepEqual((await review(a)).data, marked.data);
     assert.equal((await list(owner)).data.pending, 0);
+    assert.deepEqual((await list(owner)).data.registration_counts, {
+      received: 1,
+      reviewed_unassociated: 1,
+      associated: 0,
+      association_removed: 0,
+    });
+
     assert.equal((await received(event(a, true))).data.status, "DELETED");
     assert.equal((await review(a)).status, 404);
     assert.equal((await received(event(a))).data.status, "DELETED");
@@ -305,6 +323,7 @@ test(
     assert.equal((await received(event(b, true))).data.replayed, true);
     assert.deepEqual((await list(owner)).data, {
       pending: 0,
+      registration_counts: emptyRegistrationCounts,
       intake_configured: true,
       records: [],
     });
@@ -313,6 +332,7 @@ test(
       assert.equal(removed.status, 200);
       assert.deepEqual(removed.data, {
         pending: 0,
+        registration_counts: emptyRegistrationCounts,
         intake_configured: true,
         records: [],
       });
@@ -334,12 +354,13 @@ test(
       assert.equal(list.headers.get("cache-control"), "no-store");
       assert.deepEqual(list.data, {
         pending: 0,
+        registration_counts: emptyRegistrationCounts,
         intake_configured: false,
         records: [],
       });
       assert.equal(
         Object.keys(list.data).sort().join(","),
-        "intake_configured,pending,records",
+        "intake_configured,pending,records,registration_counts",
       );
       assert.equal(
         (await request(route, { body: event(learner("q")), bearer: token }))
@@ -349,6 +370,7 @@ test(
       const noSession = await request(ownerRoute, { bearer: token });
       assert.equal(noSession.status, 401);
       assert.equal(noSession.data.intake_configured, undefined);
+      assert.equal(noSession.data.registration_counts, undefined);
       const otherEmail = "diagnostic-staff@example.test";
       assert.equal(
         (
@@ -368,6 +390,7 @@ test(
       const denied = await request(ownerRoute, { cookie: other });
       assert.equal(denied.status, 403);
       assert.equal(denied.data.intake_configured, undefined);
+      assert.equal(denied.data.registration_counts, undefined);
       assert.deepEqual(
         (await request(ownerRoute, { cookie: owner })).data,
         list.data,
@@ -391,6 +414,7 @@ test(
       (await first.request(ownerRoute, { cookie: first.owner })).data,
       {
         pending: 0,
+        registration_counts: emptyRegistrationCounts,
         intake_configured: false,
         records: [],
       },

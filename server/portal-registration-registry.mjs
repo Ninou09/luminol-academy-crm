@@ -258,11 +258,22 @@ export function installOwnerRegistrationRoutes(app) {
               "SELECT learner_id,registered_at,reviewed_at FROM portal_student_registrations WHERE deleted_at IS NULL AND learner_id=?",
               lookup,
             );
-      const pending = one(
-        "SELECT COUNT(*) n FROM portal_student_registrations WHERE deleted_at IS NULL AND reviewed_at IS NULL",
-      ).n;
+      // Global received-record lifecycle counts, independent of the bounded
+      // list or exact lookup. Association remains distinct from Portal access.
+      const { pending, ...registration_counts } = one(
+        `SELECT COUNT(*) AS received,
+          COUNT(CASE WHEN r.reviewed_at IS NULL THEN 1 END) AS pending,
+          COUNT(CASE WHEN r.reviewed_at IS NOT NULL AND a.learner_id IS NULL THEN 1 END) AS reviewed_unassociated,
+          COUNT(CASE WHEN a.learner_id IS NOT NULL AND c.contact_id IS NOT NULL THEN 1 END) AS associated,
+          COUNT(CASE WHEN a.learner_id IS NOT NULL AND c.contact_id IS NULL THEN 1 END) AS association_removed
+         FROM portal_student_registrations r
+         LEFT JOIN portal_student_contact_associations a ON a.learner_id=r.learner_id
+         LEFT JOIN crm_portal_contact_references c ON c.contact_reference=a.contact_reference
+         WHERE r.deleted_at IS NULL`,
+      );
       res.json({
         pending,
+        registration_counts,
         intake_configured: registrationIntakeConfigured(),
         records: records.map((record) => {
           const association = associationFor(record.learner_id);

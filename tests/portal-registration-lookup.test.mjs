@@ -58,10 +58,13 @@ test("actual guarded registry query: exact older reference, default 100 and glob
   );
   for (let n = 0; n < 105; n++) add.run(learner(n), at);
   const selected = learner(104),
-    deleted = learner(103);
-  db.prepare(
-    "UPDATE portal_student_registrations SET reviewed_at=?,reviewed_by=1 WHERE learner_id=?",
-  ).run(at, selected);
+    deleted = learner(103),
+    reviewed = learner(102),
+    retired = learner(101);
+  for (const id of [selected, reviewed, retired])
+    db.prepare(
+      "UPDATE portal_student_registrations SET reviewed_at=?,reviewed_by=1 WHERE learner_id=?",
+    ).run(at, id);
   db.prepare(
     "UPDATE portal_student_registrations SET deleted_at=? WHERE learner_id=?",
   ).run(at, deleted);
@@ -72,6 +75,19 @@ test("actual guarded registry query: exact older reference, default 100 and glob
   db.prepare(
     "INSERT INTO portal_student_contact_associations VALUES(?,?,?,1)",
   ).run(selected, ref, at);
+  const retiredRef = "crm-contact-" + "b".repeat(32);
+  db.prepare(
+    "INSERT INTO crm_portal_contact_references VALUES(?,NULL,8,?,?,1)",
+  ).run(retiredRef, at, at);
+  db.prepare(
+    "INSERT INTO portal_student_contact_associations VALUES(?,?,?,1)",
+  ).run(retired, retiredRef, at);
+  const counts = {
+    received: 104,
+    reviewed_unassociated: 1,
+    associated: 1,
+    association_removed: 1,
+  };
 
   const routes = new Map();
   installOwnerRegistrationRoutes({
@@ -101,7 +117,8 @@ test("actual guarded registry query: exact older reference, default 100 and glob
   }
   const defaultList = lookup();
   assert.equal(defaultList.status, 200);
-  assert.equal(defaultList.data.pending, 103);
+  assert.equal(defaultList.data.pending, 101);
+  assert.deepEqual(defaultList.data.registration_counts, counts);
   assert.equal(defaultList.data.records.length, 100);
   assert.equal(
     defaultList.data.records.some((row) => row.learner_id === selected),
@@ -123,7 +140,8 @@ test("actual guarded registry query: exact older reference, default 100 and glob
   assert.equal(found.status, 200);
   assert.equal(found.headers["Cache-Control"], "no-store");
   assert.deepEqual(found.data, {
-    pending: 103,
+    pending: 101,
+    registration_counts: counts,
     intake_configured: true,
     records: [
       {
@@ -141,7 +159,8 @@ test("actual guarded registry query: exact older reference, default 100 and glob
   });
   for (const id of [deleted, learner(999)])
     assert.deepEqual(lookup({ learner_id: id }).data, {
-      pending: 103,
+      pending: 101,
+      registration_counts: counts,
       intake_configured: true,
       records: [],
     });
@@ -164,6 +183,7 @@ test("actual guarded registry query: exact older reference, default 100 and glob
       "intake_configured",
       "pending",
       "records",
+      "registration_counts",
     ]);
   }
   process.env.PORTAL_REGISTRATION_TOKEN = "r".repeat(32);
