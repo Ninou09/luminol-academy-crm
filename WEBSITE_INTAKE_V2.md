@@ -73,3 +73,5 @@ not modify CRM records or grant student access. No key is created by this change
 Run `node --test tests/portal-enquiry-status.test.mjs` to verify the isolated
 SQLite route handler. Enable and verify the actual service only after the
 separate portal and CRM preview environments are confirmed.
+
+The isolated HTTP boundary test (`node --test tests/portal-http-boundary.test.mjs` after `npm run build`) starts the actual CRM Express server on an ephemeral loopback port with an in-memory SQLite workspace and generated test-only credentials. It verifies separate service credentials, replay/conflict, actual HTTP no-store status, staff session authorization, cross-origin rejection and logout. It never uses hosted data or provider keys.
