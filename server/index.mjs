@@ -3862,6 +3862,7 @@ write("/api/placement", teachRoles, (req) => {
 });
 del("/api/placement/:id", teachRoles, (req) => {
   const p = found("placement_results", req.params.id, "Result");
+  contactAccess(req.user, p.contact_id);
   drop("DELETE FROM placement_results WHERE id=?", p.id);
   return { ok: true };
 });

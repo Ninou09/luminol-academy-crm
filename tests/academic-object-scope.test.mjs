@@ -321,5 +321,64 @@ test(
       (await state(b.cookie)).grades.map((g) => g.id),
       [gc],
     );
+
+    // Placement results belong to a contact, rather than a single enrollment.
+    const placement = (contact_id, test_name) => ({
+      contact_id,
+      test_name,
+      score: 12,
+      max_score: 20,
+      notes: "",
+    });
+    const pa = (
+      await write(
+        "/api/placement",
+        placement(shared, "Synthetic shared placement"),
+        a.cookie,
+      )
+    ).id;
+    const pb = (
+      await write(
+        "/api/placement",
+        placement(another, "Synthetic group B placement"),
+        b.cookie,
+      )
+    ).id;
+    const pd = (
+      await write(
+        "/api/placement",
+        placement(another, "Synthetic director placement"),
+        admin,
+      )
+    ).id;
+    const sortedIds = (rows) => rows.map((r) => r.id).sort((x, y) => x - y);
+    assert.deepEqual(sortedIds((await state(a.cookie)).placements), [pa]);
+    assert.deepEqual(sortedIds((await state(b.cookie)).placements), [
+      pa,
+      pb,
+      pd,
+    ]);
+    assert.equal(
+      (
+        await request("/api/placement", {
+          body: placement(another, "Synthetic out-of-scope placement"),
+          cookie: a.cookie,
+        })
+      ).status,
+      403,
+    );
+    for (const id of [pb, pd]) {
+      const denied = await request(`/api/placement/${id}`, {
+        body: {},
+        method: "DELETE",
+        cookie: a.cookie,
+      });
+      assert.equal(denied.status, 403);
+    }
+    assert.deepEqual(sortedIds((await state(admin)).placements), [pa, pb, pd]);
+    await write(`/api/placement/${pa}`, {}, a.cookie, "DELETE");
+    await write(`/api/placement/${pb}`, {}, b.cookie, "DELETE");
+    await write(`/api/placement/${pd}`, {}, admin, "DELETE");
+    assert.deepEqual((await state(admin)).placements, []);
   },
 );
