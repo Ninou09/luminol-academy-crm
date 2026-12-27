@@ -109,3 +109,37 @@ Actual access assignment, safe participant-only Zoom links and reward rules
 (verified paid enrollment plus verified attended Zoom session) need separate
 portal-side controls and evidence. No purchases, coins, links or actual learner
 access are granted by this receiver.
+
+### Explicit owner association (CRM-local only)
+
+CRM `contacts.id` is a reusable integer, not a durable external identity. The
+additive migration 021 creates an opaque `crm-contact-<32 lowercase hexadecimal
+characters>` identity only when the verified owner prepares a selection. The
+identity is permanently anchored to the selected live CRM record, with its
+original numeric ID and creation instant; it cannot be reassigned. There is no
+email/name lookup or automatic association, no separate student enrollment,
+and no personal data transfer to the portal.
+
+1. Review the active verified registration using the existing owner-only action.
+2. Select the existing contact in the CRM owner interface. `POST
+/api/owner/student-registrations/:learnerId/prepare-association` accepts exactly
+   `{contact_id, contact_created_at}` and returns only the opaque learner/contact
+   references, current numeric contact ID and creation instant. An unreviewed,
+   removed, changed or previously associated record cannot be prepared.
+3. Visually confirm the selected registration and contact. `POST
+/api/owner/student-registrations/:learnerId/associate` accepts exactly
+   `{contact_id, contact_reference, confirm: true}`. The owner action writes an
+   append-only association audit with actor and time. The same confirmation is
+   idempotent; another association to either identity is rejected.
+
+No ordinary Director/Administrator/secretary/instructor, service credential or
+public route can read or mutate associations. A linked contact cannot be merged;
+only the verified owner may delete it. Deletion detaches its immutable contact
+reference without changing or removing the audit. Restoring a previously linked
+contact does not reactivate it or enable linking to another learner. A prepared
+but unassociated merge invalidates both prior references. Portal deletion remains
+terminal and removes the operational association from the active registry, not
+the audit. Association is not a permission grant, paid enrollment, or Zoom/reward
+authorization. There is no cross-system sender in this change. A deliberate future
+owner reconciliation/recovery flow, retention policy and separately approved
+portal integration are required before actual deployment/real identity use.

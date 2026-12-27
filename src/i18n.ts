@@ -1,4 +1,15 @@
 export const arabic: Record<string, string> = {
+  "Associate existing contact": "ربط جهة اتصال موجودة",
+  "Choose the exact existing CRM contact. This association is permanent and does not grant student access.": "اختر سجل جهة الاتصال الصحيح في نظام الإدارة. الربط دائم ولا يمنح الطالب صلاحية الوصول.",
+  "Select existing contact": "اختيار جهة اتصال موجودة",
+  "Choose a contact": "اختر جهة اتصال",
+  "Association could not be saved. Check the selected contact and try again.": "تعذّر حفظ الربط. تحقّق من جهة الاتصال المختارة وحاول مجددًا.",
+  "CRM contact reference": "مرجع جهة الاتصال في نظام الإدارة",
+  "Confirm only if this is the same learner. This cannot be reassigned.": "أكّد فقط إذا كان المتعلّم نفسه. لا يمكن إعادة تعيين هذا الربط.",
+  "Confirm permanent association": "تأكيد الربط الدائم",
+  "Verify selected contact": "التحقق من جهة الاتصال المختارة",
+  "Associated": "تم الربط",
+  "Associated contact removed": "حُذفت جهة الاتصال المرتبطة",
   "Student registrations": "تسجيلات الطلبة",
   "Owner-only review of verified portal registrations. Reviewing does not grant student access.":
     "مراجعة تسجيلات البوابة الموثّقة مخصّصة للمالك فقط. المراجعة لا تمنح الطالب حق الوصول.",

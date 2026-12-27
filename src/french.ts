@@ -1,5 +1,16 @@
 /** French interface (Algeria). Keys are the English source texts. */
 export const french: Record<string, string> = {
+  "Associate existing contact": "Associer un contact existant",
+  "Choose the exact existing CRM contact. This association is permanent and does not grant student access.": "Choisissez précisément le contact CRM existant. Cette association est permanente et ne donne aucun accès étudiant.",
+  "Select existing contact": "Sélectionner un contact existant",
+  "Choose a contact": "Choisir un contact",
+  "Association could not be saved. Check the selected contact and try again.": "Impossible d’enregistrer l’association. Vérifiez le contact sélectionné et réessayez.",
+  "CRM contact reference": "Référence du contact CRM",
+  "Confirm only if this is the same learner. This cannot be reassigned.": "Confirmez uniquement s’il s’agit du même apprenant. Cette association ne peut pas être réattribuée.",
+  "Confirm permanent association": "Confirmer l’association permanente",
+  "Verify selected contact": "Vérifier le contact choisi",
+  "Associated": "Associé",
+  "Associated contact removed": "Contact associé supprimé",
   "Student registrations": "Inscriptions étudiantes",
   "Owner-only review of verified portal registrations. Reviewing does not grant student access.":
     "Inscriptions vérifiées du portail réservées au propriétaire. La vérification ne donne aucun accès étudiant.",

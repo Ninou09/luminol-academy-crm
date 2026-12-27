@@ -7,6 +7,8 @@ import {
   protectRegistryOwner,
   protectRegistryOwnerRole,
   protectRegistryBackupOrReset,
+  protectAssociatedContactDelete,
+  prepareContactMerge,
 } from "./portal-registration-registry.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, resolve } from "node:path";
@@ -2268,6 +2270,7 @@ write("/api/contacts", ["admin", "admissions", "academic"], (req) => {
 });
 del("/api/contacts/:id", ["admin"], (req) => {
   const c = contactAccess(req.user, req.params.id);
+  protectAssociatedContactDelete(req.user, c.id);
   deleteContactRecords(c.id);
   audit(
     req.user.id,
@@ -4442,9 +4445,12 @@ write("/api/contacts/:id/merge", ["admin"], (req) => {
   const keep = found("contacts", req.params.id, "Client");
   const from = found("contacts", req.body.from_id, "Client");
   must(keep.id !== from.id, "Choose two different clients.");
+  prepareContactMerge(keep.id, from.id);
   const tables = all(
     "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-  ).map((t) => t.name);
+  )
+    .map((t) => t.name)
+    .filter((table) => table !== "crm_portal_contact_references");
   for (const table of tables)
     for (const fk of all(`PRAGMA foreign_key_list("${table}")`))
       if (fk.table === "contacts") {

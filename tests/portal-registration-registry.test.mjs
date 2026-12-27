@@ -4,7 +4,8 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, readdir, readFile } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -339,3 +340,421 @@ test(
     );
   },
 );
+
+test(
+  "owner explicitly associates existing CRM contact identities without matching or granting access",
+  { timeout: 60000 },
+  async (t) => {
+    const { request, login, owner, password, token } = await start(t);
+    const a = learner("d"),
+      b = learner("e"),
+      c = learner("f");
+    const actor = (path, body, cookie = owner, method = "POST") =>
+      request(path, { cookie, body, method });
+    const register = (id) => request(route, { body: event(id), bearer: token });
+    const review = (id) => actor(`${ownerRoute}/${id}/review`, {});
+    const records = async () =>
+      (await request(ownerRoute, { cookie: owner })).data.records;
+    const state = async (cookie) =>
+      (await request("/api/state", { cookie: cookie || owner })).data;
+    async function createContact(label) {
+      const result = await actor("/api/contacts", {
+        name: `Synthetic ${label}`,
+        email: `contact-${label}@example.test`,
+        phone: "",
+        language: "English",
+        consent: false,
+      });
+      assert.equal(result.status, 200);
+      return (await state()).contacts.find((x) => x.id === result.data.id);
+    }
+    const choose = (id, contact, cookie = owner) =>
+      actor(
+        `${ownerRoute}/${id}/prepare-association`,
+        { contact_id: contact.id, contact_created_at: contact.created_at },
+        cookie,
+      );
+    const confirm = (id, selection, cookie = owner, confirmValue = true) =>
+      actor(
+        `${ownerRoute}/${id}/associate`,
+        {
+          contact_id: selection.contact_id,
+          contact_reference: selection.contact_reference,
+          confirm: confirmValue,
+        },
+        cookie,
+      );
+    for (const id of [a, b, c]) assert.equal((await register(id)).status, 200);
+    const firstContact = await createContact("one"),
+      linkedContact = await createContact("two");
+    assert.equal(
+      (await choose(a, linkedContact)).status,
+      409,
+      "review required",
+    );
+    for (const id of [a, b, c]) assert.equal((await review(id)).status, 200);
+    assert.equal(
+      (
+        await choose(a, {
+          ...linkedContact,
+          created_at: "2026-01-01T00:00:00.000Z",
+        })
+      ).status,
+      409,
+    );
+    assert.equal(
+      (await choose(a, { ...linkedContact, id: 987654321 })).status,
+      409,
+    );
+    assert.equal(
+      (
+        await actor(`${ownerRoute}/${a}/prepare-association`, {
+          contact_id: linkedContact.id,
+          contact_created_at: linkedContact.created_at,
+          email: "unapproved@example.test",
+        })
+      ).status,
+      400,
+    );
+    const prep = await choose(a, linkedContact);
+    assert.equal(prep.status, 200);
+    const selection = prep.data.selection;
+    assert.deepEqual(
+      Object.keys(selection).sort(),
+      [
+        "contact_created_at",
+        "contact_id",
+        "contact_reference",
+        "learner_id",
+      ].sort(),
+    );
+    assert.match(selection.contact_reference, /^crm-contact-[a-f0-9]{32}$/);
+    assert.deepEqual((await choose(a, linkedContact)).data, prep.data);
+    // Even separately prepared references to the same contact resolve to one key;
+    // the first explicit association is final.
+    const secondSelection = (await choose(b, linkedContact)).data.selection;
+    assert.equal(
+      secondSelection.contact_reference,
+      selection.contact_reference,
+    );
+    const otherSelection = (await choose(a, firstContact)).data.selection;
+    assert.equal((await confirm(a, selection, owner, false)).status, 400);
+    assert.equal(
+      (await confirm(a, { ...selection, contact_id: firstContact.id })).status,
+      409,
+    );
+    assert.equal(
+      (
+        await request(`${ownerRoute}/${a}/associate`, {
+          body: {
+            contact_id: selection.contact_id,
+            contact_reference: selection.contact_reference,
+            confirm: true,
+          },
+          bearer: token,
+        })
+      ).status,
+      401,
+    );
+    let otherAdmin;
+    for (const role of ["admin", "manager", "admissions", "instructor"]) {
+      const email = `association-${role}@example.test`;
+      assert.equal(
+        (
+          await actor("/api/users", {
+            name: `Synthetic ${role}`,
+            email,
+            role,
+            password,
+          })
+        ).status,
+        200,
+      );
+      const cookie = await login(email);
+      if (role === "admin") otherAdmin = cookie;
+      assert.equal((await choose(a, linkedContact, cookie)).status, 403);
+      assert.equal((await confirm(a, selection, cookie)).status, 403);
+      assert.equal((await request(ownerRoute, { cookie })).status, 403);
+    }
+    const linked = await confirm(a, selection);
+    assert.equal(linked.status, 200);
+    assert.equal(
+      linked.data.association.contact_reference,
+      selection.contact_reference,
+    );
+    assert.equal(linked.data.association.associated_by, 1);
+    assert.deepEqual((await confirm(a, selection)).data, linked.data);
+    assert.equal(
+      (await confirm(a, otherSelection)).status,
+      409,
+      "no learner reassignment",
+    );
+    assert.equal(
+      (await confirm(b, secondSelection)).status,
+      409,
+      "one learner per contact",
+    );
+    assert.equal((await choose(b, linkedContact)).status, 409);
+    const ownerRecords = await records();
+    assert.deepEqual(
+      ownerRecords.find((x) => x.learner_id === a).association,
+      linked.data.association,
+    );
+    const workspace = await state();
+    assert.equal(workspace.enrollments.length, 0);
+    assert.equal(workspace.contacts.length, 2);
+    assert.ok(!JSON.stringify(workspace).includes(selection.contact_reference));
+    assert.ok(
+      !JSON.stringify(await state(otherAdmin)).includes(
+        selection.contact_reference,
+      ),
+    );
+    // Neither direction of merge may silently reassign the associated identity.
+    assert.equal(
+      (
+        await actor(`/api/contacts/${linkedContact.id}/merge`, {
+          from_id: firstContact.id,
+        })
+      ).status,
+      409,
+    );
+    assert.equal(
+      (
+        await actor(`/api/contacts/${firstContact.id}/merge`, {
+          from_id: linkedContact.id,
+        })
+      ).status,
+      409,
+    );
+    assert.equal(
+      (
+        await actor(
+          `/api/contacts/${linkedContact.id}`,
+          {},
+          otherAdmin,
+          "DELETE",
+        )
+      ).status,
+      403,
+    );
+    // A deliberate owner removal tombstones only the lookup, never rewrites the audit.
+    assert.equal(
+      (await actor(`/api/contacts/${linkedContact.id}`, {}, owner, "DELETE"))
+        .status,
+      200,
+    );
+    let association = (await records()).find(
+      (x) => x.learner_id === a,
+    ).association;
+    assert.equal(association.contact_id, null);
+    assert.equal(association.contact_reference, selection.contact_reference);
+    assert.equal(
+      association.associated_at,
+      linked.data.association.associated_at,
+    );
+    assert.equal((await confirm(a, selection)).status, 409);
+    const trash = (await state()).trash.find((x) => x.kind === "contacts");
+    assert.ok(trash);
+    assert.equal(
+      (await actor(`/api/trash/${trash.id}/restore`, {})).status,
+      200,
+    );
+    const restored = (await state()).contacts.find(
+      (x) => x.id === linkedContact.id,
+    );
+    assert.equal(restored.created_at, linkedContact.created_at);
+    assert.equal(
+      (await choose(b, restored)).status,
+      409,
+      "restored linked identity remains retired",
+    );
+    assert.equal(
+      (await actor(`/api/contacts/${restored.id}`, {}, owner, "DELETE")).status,
+      200,
+    );
+    const replacement = await createContact("replacement");
+    assert.equal(
+      replacement.id,
+      linkedContact.id,
+      "fixture must reuse the integer ID",
+    );
+    assert.notEqual(replacement.created_at, linkedContact.created_at);
+    const replacementRef = (await choose(b, replacement)).data.selection;
+    assert.notEqual(
+      replacementRef.contact_reference,
+      selection.contact_reference,
+    );
+    assert.equal((await confirm(b, replacementRef)).status, 200);
+    assert.equal(
+      (await records()).find((x) => x.learner_id === a).association.contact_id,
+      null,
+    );
+    // An unassociated merge invalidates both prepared references, so neither
+    // stale selection can confirm after the cards have been merged.
+    const mergedFrom = await createContact("merge-from"),
+      mergedKeep = await createContact("merge-keep");
+    const staleFrom = (await choose(c, mergedFrom)).data.selection,
+      staleKeep = (await choose(c, mergedKeep)).data.selection;
+    assert.equal(
+      (
+        await actor(`/api/contacts/${mergedKeep.id}/merge`, {
+          from_id: mergedFrom.id,
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await confirm(c, staleFrom)).status, 409);
+    assert.equal((await confirm(c, staleKeep)).status, 409);
+    const merged = (await state()).contacts.find((x) => x.id === mergedKeep.id);
+    const fresh = (await choose(c, merged)).data.selection;
+    assert.notEqual(fresh.contact_reference, staleKeep.contact_reference);
+    assert.equal((await confirm(c, fresh)).status, 200);
+    // Portal deletion is terminal; no operational association is visible/usable.
+    assert.equal(
+      (await request(route, { body: event(b, true), bearer: token })).data
+        .status,
+      "DELETED",
+    );
+    assert.equal((await choose(b, replacement)).status, 404);
+    assert.equal((await confirm(b, replacementRef)).status, 404);
+    assert.equal((await register(b)).data.status, "DELETED");
+    assert.ok(!(await records()).some((x) => x.learner_id === b));
+  },
+);
+
+test("migration 021 is additive to an existing registration and CRM contact, and identity/audit rows cannot be reassigned", async () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    const migrationDir = new URL("../server/migrations/", import.meta.url);
+    const names = (await readdir(migrationDir))
+      .filter((name) => name.endsWith(".sql"))
+      .sort();
+    db.exec("PRAGMA foreign_keys=ON");
+    for (const name of names.filter(
+      (name) => name < "021_portal_contact_associations.sql",
+    )) {
+      const sql = await readFile(new URL(name, migrationDir), "utf8");
+      const rebuild = sql.startsWith("-- luminol:rebuild");
+      if (rebuild) db.exec("PRAGMA foreign_keys=OFF");
+      db.exec(sql);
+      if (rebuild) db.exec("PRAGMA foreign_keys=ON");
+    }
+    db.prepare(
+      "INSERT INTO users(id,name,email,role,password_hash) VALUES(1,?,?,?,?)",
+    ).run(
+      "Synthetic owner",
+      "migration@example.test",
+      "admin",
+      "fixture-unused",
+    );
+    db.prepare(
+      "INSERT INTO contacts(id,name,email,created_at) VALUES(7,?,?,?)",
+    ).run(
+      "Synthetic learner",
+      "legacy@example.test",
+      "2026-10-01T00:00:00.000Z",
+    );
+    db.prepare(
+      "INSERT INTO portal_student_registrations(learner_id,registered_at,reviewed_at,reviewed_by) VALUES(?,?,?,1)",
+    ).run(
+      learner("g"),
+      event(learner("g")).verified_at,
+      event(learner("g")).verified_at,
+    );
+    const oldContact = db.prepare("SELECT * FROM contacts WHERE id=7").get();
+    const oldRegistration = db
+      .prepare("SELECT * FROM portal_student_registrations")
+      .get();
+    db.exec(
+      await readFile(
+        new URL("021_portal_contact_associations.sql", migrationDir),
+        "utf8",
+      ),
+    );
+    assert.deepEqual(
+      db.prepare("SELECT * FROM contacts WHERE id=7").get(),
+      oldContact,
+    );
+    assert.deepEqual(
+      db.prepare("SELECT * FROM portal_student_registrations").get(),
+      oldRegistration,
+    );
+    assert.equal(
+      db.prepare("SELECT COUNT(*) n FROM crm_portal_contact_references").get()
+        .n,
+      0,
+    );
+    assert.equal(
+      db
+        .prepare("SELECT COUNT(*) n FROM portal_student_contact_associations")
+        .get().n,
+      0,
+    );
+    const ref = "crm-contact-" + "a".repeat(32);
+    db.prepare(
+      "INSERT INTO crm_portal_contact_references VALUES(?,7,7,?,?,1)",
+    ).run(ref, oldContact.created_at, oldContact.created_at);
+    db.prepare(
+      "INSERT INTO portal_student_contact_associations VALUES(?,?,?,1)",
+    ).run(oldRegistration.learner_id, ref, oldRegistration.registered_at);
+    assert.throws(
+      () =>
+        db
+          .prepare(
+            "UPDATE portal_student_contact_associations SET associated_at=? WHERE learner_id=?",
+          )
+          .run("changed", oldRegistration.learner_id),
+      /immutable/,
+    );
+    assert.throws(
+      () =>
+        db
+          .prepare(
+            "DELETE FROM portal_student_contact_associations WHERE learner_id=?",
+          )
+          .run(oldRegistration.learner_id),
+      /immutable/,
+    );
+    assert.throws(
+      () =>
+        db
+          .prepare(
+            "UPDATE crm_portal_contact_references SET contact_reference=? WHERE contact_reference=?",
+          )
+          .run("crm-contact-" + "b".repeat(32), ref),
+      /cannot be changed/,
+    );
+    db.prepare("DELETE FROM contacts WHERE id=7").run();
+    assert.equal(
+      db
+        .prepare(
+          "SELECT contact_id FROM crm_portal_contact_references WHERE contact_reference=?",
+        )
+        .get(ref).contact_id,
+      null,
+    );
+    db.prepare(
+      "INSERT INTO contacts(id,name,email,created_at) VALUES(7,?,?,?)",
+    ).run("Other learner", "other@example.test", "2026-12-27T00:00:00.000Z");
+    assert.throws(
+      () =>
+        db
+          .prepare(
+            "UPDATE crm_portal_contact_references SET contact_id=7 WHERE contact_reference=?",
+          )
+          .run(ref),
+      /cannot be changed/,
+    );
+    assert.equal(
+      db
+        .prepare(
+          "SELECT contact_reference FROM portal_student_contact_associations WHERE learner_id=?",
+        )
+        .get(oldRegistration.learner_id).contact_reference,
+      ref,
+    );
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  } finally {
+    db.close();
+  }
+});

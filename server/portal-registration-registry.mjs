@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { all, one, run, now, transaction } from "./db.mjs";
 
 function requireValue(ok, message, status = 400) {
@@ -46,6 +46,64 @@ export function protectRegistryBackupOrReset(actor) {
     !bindings() || isRegistryOwner(actor),
     "Only the verified workspace owner can export or reset this workspace.",
     403,
+  );
+}
+
+const contactReferencePattern = /^crm-contact-[a-f0-9]{32}$/;
+const exactBody = (body, keys) =>
+  body &&
+  typeof body === "object" &&
+  !Array.isArray(body) &&
+  Object.keys(body).length === keys.length &&
+  keys.every((key) => Object.hasOwn(body, key));
+const validContactId = (id) => Number.isSafeInteger(id) && id > 0;
+function reviewedRegistration(id) {
+  requireValue(learnerIdPattern.test(id), "Invalid learner reference.");
+  const row = one(
+    "SELECT learner_id,reviewed_at,deleted_at FROM portal_student_registrations WHERE learner_id=?",
+    id,
+  );
+  requireValue(row && !row.deleted_at, "Registration not found.", 404);
+  requireValue(
+    row.reviewed_at,
+    "Review the registration before associating a contact.",
+    409,
+  );
+  return row;
+}
+function associationFor(learnerId) {
+  return one(
+    `SELECT a.contact_reference,r.contact_id,a.associated_at,a.associated_by
+    FROM portal_student_contact_associations a JOIN crm_portal_contact_references r ON r.contact_reference=a.contact_reference
+    WHERE a.learner_id=?`,
+    learnerId,
+  );
+}
+function contactIsAssociated(id) {
+  return !!one(
+    "SELECT 1 FROM crm_portal_contact_references r JOIN portal_student_contact_associations a ON a.contact_reference=r.contact_reference WHERE r.contact_id=?",
+    id,
+  );
+}
+export function protectAssociatedContactDelete(actor, id) {
+  requireValue(
+    !contactIsAssociated(id) || isRegistryOwner(actor),
+    "Only the verified workspace owner can remove this contact.",
+    403,
+  );
+}
+export function prepareContactMerge(keep, from) {
+  requireValue(
+    !contactIsAssociated(keep) && !contactIsAssociated(from),
+    "These contacts cannot be merged safely.",
+    409,
+  );
+  // Invalidate any prepared (unassociated) identity after the merge; a stale
+  // confirmation must not attach to the newly merged card.
+  run(
+    "UPDATE crm_portal_contact_references SET contact_id=NULL WHERE contact_id IN (?,?)",
+    keep,
+    from,
   );
 }
 
@@ -174,11 +232,158 @@ export function installOwnerRegistrationRoutes(app) {
       const pending = one(
         "SELECT COUNT(*) n FROM portal_student_registrations WHERE deleted_at IS NULL AND reviewed_at IS NULL",
       ).n;
-      res.json({ pending, records });
+      res.json({
+        pending,
+        records: records.map((record) => {
+          const association = associationFor(record.learner_id);
+          return association ? { ...record, association } : record;
+        }),
+      });
     } catch (error) {
       next(error);
     }
   });
+  app.post(
+    "/api/owner/student-registrations/:learnerId/prepare-association",
+    (req, res, next) => {
+      try {
+        requireValue(
+          isRegistryOwner(req.user),
+          "Only the verified workspace owner can prepare associations.",
+          403,
+        );
+        requireValue(
+          exactBody(req.body, ["contact_id", "contact_created_at"]) &&
+            validContactId(req.body.contact_id) &&
+            typeof req.body.contact_created_at === "string" &&
+            req.body.contact_created_at.length <= 64,
+          "Invalid contact selection.",
+        );
+        const selection = transaction(() => {
+          const learner = reviewedRegistration(req.params.learnerId);
+          requireValue(
+            !associationFor(learner.learner_id),
+            "This registration is already associated.",
+            409,
+          );
+          const contact = one(
+            "SELECT id,created_at FROM contacts WHERE id=?",
+            req.body.contact_id,
+          );
+          requireValue(
+            contact && contact.created_at === req.body.contact_created_at,
+            "The selected contact changed or no longer exists. Select it again.",
+            409,
+          );
+          // A restored record with the same original ID and creation instant
+          // cannot silently acquire a second association after deletion.
+          requireValue(
+            !one(
+              "SELECT 1 FROM crm_portal_contact_references r JOIN portal_student_contact_associations a ON a.contact_reference=r.contact_reference WHERE r.contact_id IS NULL AND r.original_contact_id=? AND r.contact_created_at=?",
+              contact.id,
+              contact.created_at,
+            ),
+            "This restored contact has a retired association and requires owner reconciliation.",
+            409,
+          );
+          let identity = one(
+            "SELECT contact_reference,contact_id,contact_created_at FROM crm_portal_contact_references WHERE contact_id=?",
+            contact.id,
+          );
+          if (!identity) {
+            const ref = "crm-contact-" + randomBytes(16).toString("hex");
+            run(
+              "INSERT INTO crm_portal_contact_references(contact_reference,contact_id,original_contact_id,contact_created_at,created_at,created_by) VALUES (?,?,?,?,?,?)",
+              ref,
+              contact.id,
+              contact.id,
+              contact.created_at,
+              now(),
+              req.user.id,
+            );
+            identity = one(
+              "SELECT contact_reference,contact_id,contact_created_at FROM crm_portal_contact_references WHERE contact_reference=?",
+              ref,
+            );
+          }
+          requireValue(
+            !one(
+              "SELECT 1 FROM portal_student_contact_associations WHERE contact_reference=?",
+              identity.contact_reference,
+            ),
+            "The selected contact is already associated.",
+            409,
+          );
+          return { learner_id: learner.learner_id, ...identity };
+        });
+        res.json({ selection });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+  app.post(
+    "/api/owner/student-registrations/:learnerId/associate",
+    (req, res, next) => {
+      try {
+        requireValue(
+          isRegistryOwner(req.user),
+          "Only the verified workspace owner can associate registrations.",
+          403,
+        );
+        requireValue(
+          exactBody(req.body, ["contact_reference", "contact_id", "confirm"]) &&
+            typeof req.body.contact_reference === "string" &&
+            contactReferencePattern.test(req.body.contact_reference) &&
+            validContactId(req.body.contact_id) &&
+            req.body.confirm === true,
+          "Explicit contact confirmation is required.",
+        );
+        const association = transaction(() => {
+          const learner = reviewedRegistration(req.params.learnerId);
+          const current = associationFor(learner.learner_id);
+          if (current) {
+            requireValue(
+              current.contact_reference === req.body.contact_reference &&
+                current.contact_id === req.body.contact_id,
+              "This registration has an immutable association.",
+              409,
+            );
+            return current;
+          }
+          const identity = one(
+            "SELECT r.contact_reference,r.contact_id FROM crm_portal_contact_references r JOIN contacts c ON c.id=r.contact_id AND c.created_at=r.contact_created_at WHERE r.contact_reference=? AND r.contact_id=?",
+            req.body.contact_reference,
+            req.body.contact_id,
+          );
+          requireValue(
+            identity,
+            "The selected contact reference is no longer valid. Select it again.",
+            409,
+          );
+          requireValue(
+            !one(
+              "SELECT 1 FROM portal_student_contact_associations WHERE contact_reference=?",
+              identity.contact_reference,
+            ),
+            "The selected contact is already associated.",
+            409,
+          );
+          run(
+            "INSERT INTO portal_student_contact_associations(learner_id,contact_reference,associated_at,associated_by) VALUES (?,?,?,?)",
+            learner.learner_id,
+            identity.contact_reference,
+            now(),
+            req.user.id,
+          );
+          return associationFor(learner.learner_id);
+        });
+        res.json({ association });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
   app.post(
     "/api/owner/student-registrations/:learnerId/review",
     (req, res, next) => {
