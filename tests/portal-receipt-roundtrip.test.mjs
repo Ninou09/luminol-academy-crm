@@ -102,3 +102,96 @@ test("a real v2 intake receipt is used by the private status API through staff d
     1,
   );
 });
+
+test("the actual portal's French contract fixture reaches the staff queue and status advances after deliberate review", () => {
+  // Same fixed synthetic payload asserted in the website student-enquiry.test.ts.
+  const body = {
+    contract_version: 2,
+    external_id:
+      "website:enquiry:portal-043ebd2686f85ad49d18aa96e1697573be4cd0d4ed0b8780a095dd00524456f0",
+    name: "Student A",
+    email: "student@example.test",
+    phone: "",
+    language: "Français",
+    consent: true,
+    consent_scope: "ENQUIRY_REPLY_ONLY",
+    preferred_contact: "EMAIL",
+    service_type: "Psychology course",
+    course_interest: "Techniques de thérapie cognitivo-comportementale",
+    source: "website",
+    campaign: "",
+    submitted_at: "2026-12-27T00:00:00.000Z",
+    programme_slug: "cbt-techniques-course",
+  };
+  const receipt = request(intake, body, process.env.N8N_INTAKE_TOKEN);
+  assert.equal(receipt.status, 200);
+  assert.equal(receipt.data.contract_version, 2);
+  assert.equal(receipt.data.external_id, body.external_id);
+  const intakeId = receipt.data.intake_id;
+  const lookup = {
+    contract_version: 1,
+    external_id: body.external_id,
+    intake_id: String(intakeId),
+  };
+  const incoming = one("SELECT * FROM incoming_inquiries WHERE id=?", intakeId);
+  assert.equal(incoming.programme_slug, body.programme_slug);
+  assert.equal(incoming.consent_scope, "ENQUIRY_REPLY_ONLY");
+  assert.equal(
+    one("SELECT status FROM tasks WHERE id=?", receipt.data.task_id).status,
+    "Open",
+  );
+  assert.equal(
+    request(status, lookup, process.env.PORTAL_ENQUIRY_STATUS_TOKEN).data
+      .status,
+    "NEW",
+  );
+  const assignment = {
+    owner_id: 1,
+    version: incoming.version,
+    program_id: null,
+  };
+  const assigned = request(
+    intake + "/:id/convert",
+    assignment,
+    "not-a-live-token",
+    { id: String(intakeId) },
+  );
+  assert.equal(assigned.status, 200);
+  assert.equal(
+    one("SELECT consent FROM contacts WHERE id=?", assigned.data.contact_id)
+      .consent,
+    0,
+  );
+  assert.equal(
+    one("SELECT status FROM tasks WHERE id=?", receipt.data.task_id).status,
+    "Done",
+  );
+  assert.equal(
+    one("SELECT stage FROM opportunities WHERE id=?", assigned.data.id).stage,
+    "New inquiry",
+  );
+  const projected = request(
+    status,
+    lookup,
+    process.env.PORTAL_ENQUIRY_STATUS_TOKEN,
+  );
+  assert.equal(projected.status, 200);
+  assert.deepEqual(projected.data, { ...lookup, status: "IN_REVIEW" });
+  assert.equal(
+    request(intake + "/:id/convert", assignment, "not-a-live-token", {
+      id: String(intakeId),
+    }).data.replayed,
+    true,
+  );
+  assert.equal(
+    request(intake, body, process.env.N8N_INTAKE_TOKEN).data.replayed,
+    true,
+  );
+  assert.equal(
+    one(
+      "SELECT COUNT(*) AS count FROM incoming_inquiries WHERE external_id=?",
+      body.external_id,
+    ).count,
+    1,
+  );
+});
