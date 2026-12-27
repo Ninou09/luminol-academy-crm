@@ -47,5 +47,8 @@
       "path": "/api/cron/daily",
       "schedule": "0 17 * * *"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": false
+  }
 }
