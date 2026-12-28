@@ -112,6 +112,7 @@ async function capture(file, lang, width, height, mobile, base) {
   assert.equal(rendered.height, height);
   assert.equal(rendered.dir, lang === "ar" ? "rtl" : "ltr");
   assert(rendered.title && rendered.fixture, "Dashboard UI missing");
+  assert(await evaluate("!document.querySelector('[data-dialog]')"), "Unexpected dialog covers dashboard");
   const { data } = await cdp("Page.captureScreenshot", {
     format: "png",
     fromSurface: true,
@@ -230,6 +231,13 @@ try {
     assert.equal(result.success, true);
     await cdp("Page.navigate", { url: base });
     await waitFor(() => dashboardReady(base, "fr"), "dashboard first render");
+    // Dismiss the actual first-run tour through its normal UI so the captures
+    // document the dashboard rather than its blurred background.
+    assert(await evaluate(`(() => { const close = document.querySelector('[data-dialog] .dialog-heading button'); if (!close) return false; close.click(); return true; })()`));
+    await waitFor(async () => {
+      const checked = await fetch(`${base}/api/state`, { headers: { Cookie: cookie } });
+      return checked.ok && (await checked.json()).tourDone === true;
+    }, "synthetic tour completion");
     await mkdir(output, { recursive: true });
     await capture("preview-desktop.png", "en", 1425, 990, false, base);
     await capture("preview-arabic-mobile.png", "ar", 375, 812, true, base);
