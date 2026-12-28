@@ -97,11 +97,16 @@ to clear this diagnostic.
    registration, does not verify its CRM identity or grant access.
 3. **Prove the two records describe the same person before choosing a contact.**
    The registration event proves a verified Portal account reference, not
-   its relationship to any existing CRM contact. No approved current Portal
-   UI/channel exposing the exact verified account CUID to the student/owner
-   for corroboration has been identified in this work. That is a release gate.
-   For a real case, hold for an independently verified, owner-approved minimal
-   identity-corroboration process. Never infer identity from similar names,
+   its relationship to any existing CRM contact. The Portal preview now has a
+   gated private profile card showing an authenticated eligible student's own
+   verified opaque account reference; see [private learner account reference](https://github.com/Ninou09/luminol-academy/blob/d0509864bcd424928fb89842e14a674d37d27e5d/docs/learner-account-reference.md).
+   This is disabled until the localized notice and handling workflow, the
+   existing registration gates and the verified active local account conditions
+   are satisfied. It supplies a lookup reference only; possession or disclosure
+   does not establish identity, authorization or a match with a CRM contact.
+   Do not send the reference to unapproved recipients or add work to ordinary
+   signup. For a real case, hold for an independently verified, owner-approved
+   minimal identity-corroboration process. Never infer identity from similar names,
    email strings, payment sender names, screenshots alone, an unverified
    message, same cohort, or numerical CRM row ID. Do not solicit extra
    sensitive documents to make this work. Use fictional pre-agreed exact
@@ -328,6 +333,16 @@ separate migration. Preserve immutability and investigate; do not manually
 rewrite the database to make acceptance green.
 
 ## 10. Acceptance before asking for release
+
+Before enabling the private Portal account-reference card, use two fictional
+students A and B in an approved isolated authenticated test environment. With
+all approved notice/registration conditions satisfied, A sees only A's reference
+and B only B's. Check that unauthenticated, mixed-role, deleted or unverified
+accounts, a missing/invalid projection and disabled notice cannot disclose a
+reference. Verify that owner lookup does not by itself establish the contact
+association; the explicit independent corroboration remains mandatory. Record
+results separately from branch CI and synthetic cross-repository receipts; these
+authenticated acceptance checks are not yet claimed as passed.
 
 In a fresh isolated workspace with no real CRM DB, provider/Zoom/n8n credentials
 or production URLs, install pinned dependencies and build only when needed
