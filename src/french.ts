@@ -1,5 +1,18 @@
 /** French interface (Algeria). Keys are the English source texts. */
 export const french: Record<string, string> = {
+  "Local accounting references only": "Références comptables locales uniquement",
+  "Local charge": "Charge locale",
+  "Local enrollment": "Inscription locale",
+  "Local cohort": "Groupe local",
+  "Local programme": "Programme local",
+  "No enrollment is linked to this charge.": "Aucune inscription n’est liée à cette charge.",
+  "Exact local enrollment link cannot be established.": "Impossible d’établir le lien exact avec une inscription locale.",
+  "Local payment record IDs": "Identifiants des paiements locaux",
+  "No local payment rows for this charge.": "Aucun paiement local enregistré pour cette charge.",
+  "Some local payment rows cannot be matched exactly.": "Certains paiements locaux ne peuvent pas être rapprochés avec précision.",
+  "Exact local charge link cannot be established.": "Impossible d’établir le lien exact avec la charge locale.",
+  "Independently verified paid status is unavailable.": "Le statut de paiement vérifié de manière indépendante n’est pas disponible.",
+  "For manual follow-up, use Add note with Only me (private) to record missing, partial, disputed, or correction-needed evidence. Do not mark funds verified or grant access from these local references.": "Pour le suivi manuel, utilisez Ajouter une note et Moi seul (privé) pour consigner les preuves manquantes, partielles, contestées ou à corriger. Ne confirmez pas les fonds et n’accordez pas d’accès à partir de ces références locales.",
   "Review local payments": "Examiner les paiements locaux",
   "Unable to open the associated payment records. Refresh the registration and workspace, then try again.": "Impossible d’ouvrir les paiements associés. Actualisez le registre et l’espace de travail, puis réessayez.",
   "Local CRM accounting records are not independently verified evidence of payment for this learner’s Portal access.": "Les écritures comptables locales du CRM ne constituent pas une preuve de paiement vérifiée indépendamment pour l’accès au portail de cet apprenant.",

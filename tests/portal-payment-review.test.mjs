@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { paymentReviewContact } from "../src/payment-review.ts";
+import { localPaymentReviewContext, paymentReviewContact } from "../src/payment-review.ts";
 
 // Native SQLite fixture and actual route handler; never open a CRM data file.
 process.env.VERCEL = "1";
@@ -75,4 +75,48 @@ test("client opens only the exact current contact snapshot, without claiming pay
   assert.equal(paymentReviewContact(registration,selection,[{id:7,created_at:later}]),null);
   assert.equal(paymentReviewContact({...registration,reviewed_at:null},selection,contacts),null);
   assert.equal(paymentReviewContact({...registration,association:{...registration.association,contact_id:null}},selection,contacts),null);
+});
+
+
+test("local accounting context follows exact enrollment, cohort and payment rows without inferring access or funds", () => {
+  const data = {
+    charges: [
+      { id: 11, contact_id: 7, enrollment_id: 21, label: "Same title" },
+      { id: 12, contact_id: 8, enrollment_id: 22, label: "Same title" },
+      { id: 13, contact_id: 7, enrollment_id: null, label: "Same title" },
+    ],
+    enrollments: [{ id: 21, contact_id: 7, cohort_id: 31 }, { id: 22, contact_id: 8, cohort_id: 32 }],
+    cohorts: [{ id: 31, program_id: 41, name: "Fixture cohort" }, { id: 32, program_id: 42, name: "Other cohort" }],
+    programs: [{ id: 41, name: "Fixture programme" }, { id: 42, name: "Other programme" }],
+    payments: [ { id: 51, charge_id: 11, contact_id: 7, amount: 1000 }, { id: 52, charge_id: 11, contact_id: 7, amount: 500 }, { id: 53, charge_id: 12, contact_id: 8, amount: 1500 }, { id: 54, charge_id: 13, contact_id: 7, amount: 1500 } ],
+  };
+  assert.deepEqual(localPaymentReviewContext(7, 11, data), {
+    kind: "linked", chargeId: 11, enrollmentId: 21, cohortId: 31, cohortName: "Fixture cohort", programId: 41, programName: "Fixture programme", paymentIds: [51,52], paymentsAmbiguous: false,
+  });
+  assert.deepEqual(localPaymentReviewContext(7, 13, data), {
+    kind: "unlinked", chargeId: 13, paymentIds: [54], paymentsAmbiguous: false,
+  });
+  assert.equal(localPaymentReviewContext(7,12,data),null);
+  assert.equal(localPaymentReviewContext(7,999,data),null);
+  assert.equal(localPaymentReviewContext(7,11,{...data,charges:[...data.charges,data.charges[0]]}),null);
+  for (const snapshot of [
+    {...data,charges:[{...data.charges[0],enrollment_id:22}]},
+    {...data,charges:[{...data.charges[0],enrollment_id:"21"}]},
+    {...data,charges:[{...data.charges[0],enrollment_id:undefined}]},
+    {...data,enrollments:[]},
+    {...data,enrollments:[...data.enrollments,data.enrollments[0]]},
+    {...data,cohorts:[]},
+    {...data,programs:[]},
+    {...data,programs:[...data.programs,data.programs[0]]},
+  ]) {
+    const result = localPaymentReviewContext(7,11,snapshot);
+    assert.equal(result.kind,"ambiguous");
+    assert.ok(!("enrollmentId" in result));
+  }
+  const malformed = localPaymentReviewContext(7,11,{...data,payments:[...data.payments,{id:51,charge_id:12,contact_id:8},{id:55,charge_id:11,contact_id:8},{id:"56",charge_id:11,contact_id:7}]});
+  assert.deepEqual(malformed.paymentIds,[52]);
+  assert.equal(malformed.paymentsAmbiguous,true);
+  const empty = localPaymentReviewContext(7,11,{...data,payments:[]});
+  assert.deepEqual(empty.paymentIds,[]);
+  assert.equal(empty.paymentsAmbiguous,false);
 });

@@ -19,6 +19,7 @@ test("owner reconciliation overview renders local counts and honest evidence bou
   const { OwnerReviewOverview, OwnerPaymentReviewButton } = await vite.ssrLoadModule(
     "/src/student-registrations.tsx",
   );
+  const { LocalPaymentReviewDetails, OwnerPaymentReviewGuidance } = await vite.ssrLoadModule("/src/payment-review-details.tsx");
   const { AppContext } = await vite.ssrLoadModule("/src/context.tsx");
   const { arabic } = await vite.ssrLoadModule("/src/i18n.ts");
   const { french } = await vite.ssrLoadModule("/src/french.ts");
@@ -147,6 +148,40 @@ test("owner reconciliation overview renders local counts and honest evidence bou
     assert.equal(paymentReviewButton(locale, { ...allowed, finance: false }), "");
     assert.equal(paymentReviewButton(locale, { ...allowed, finance: true, ownerRegistry: false }), "");
     assert.equal(paymentReviewButton(locale, { ...allowed, finance: true }, { ...record, association: { ...record.association, contact_id: null } }), "");
+  }
+  const accounting = {
+    charges: [{ id: 11, contact_id: 7, enrollment_id: 21 }, { id: 12, contact_id: 8, enrollment_id: 22 }],
+    enrollments: [{ id: 21, contact_id: 7, cohort_id: 31 }, { id: 22, contact_id: 8, cohort_id: 32 }],
+    cohorts: [{ id: 31, program_id: 41, name: "Exact cohort" }, { id: 32, program_id: 42, name: "Unrelated cohort" }],
+    programs: [{ id: 41, name: "Exact programme" }, { id: 42, name: "Unrelated programme" }],
+    payments: [{ id: 51, charge_id: 11, contact_id: 7 }, { id: 52, charge_id: 12, contact_id: 8 }],
+  };
+  function localDetails(locale, permissions = { ...allowed, finance: true }, snapshot = accounting) {
+    const dictionary = locale === "ar" ? arabic : locale === "fr" ? french : {};
+    return renderToStaticMarkup(createElement(AppContext.Provider, {
+      value: { t: (key) => dictionary[key] || key, data: { permissions, ...snapshot } },
+    }, createElement(OwnerPaymentReviewGuidance), createElement(LocalPaymentReviewDetails, { contactId: 7, chargeId: 11 })));
+  }
+  for (const [locale, title, unlinked, ambiguous] of [
+    ["en", "Local accounting references only", "No enrollment is linked to this charge.", "Exact local enrollment link cannot be established."],
+    ["fr", "Références comptables locales uniquement", "Aucune inscription n’est liée à cette charge.", "Impossible d’établir le lien exact avec une inscription locale."],
+    ["ar", "مراجع محاسبية محلية فقط", "لا يوجد تسجيل مرتبط بهذا المستحق.", "تعذّر تحديد رابط التسجيل المحلي بدقة."],
+  ]) {
+    const html = localDetails(locale);
+    assert.ok(html.includes(title));
+    const unavailable = locale === "ar" ? "حالة الدفع المتحقّق منها بشكل مستقل غير متاحة." : locale === "fr" ? "Le statut de paiement vérifié de manière indépendante n’est pas disponible." : "Independently verified paid status is unavailable.";
+    assert.ok(html.includes(unavailable));
+    for (const id of [11,21,31,41,51]) assert.ok(html.includes(`#${id}`));
+    assert.ok(!html.includes("Unrelated"));
+    assert.ok(!html.includes("#52"));
+    assert.equal(localDetails(locale,{...allowed,finance:false}),"");
+    assert.equal(localDetails(locale,{...allowed,finance:true,ownerRegistry:false}),"");
+    const noEnrollment = localDetails(locale,undefined,{...accounting,charges:[{...accounting.charges[0],enrollment_id:null}]});
+    assert.ok(noEnrollment.includes(unlinked));
+    assert.ok(!noEnrollment.includes("#21"));
+    const broken = localDetails(locale,undefined,{...accounting,enrollments:[]});
+    assert.ok(broken.includes(ambiguous));
+    assert.ok(!broken.includes("#21"));
   }
   const restricted = render("en", {
     ...allowed,

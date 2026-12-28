@@ -26,6 +26,10 @@ import {
   Cake,
   FileDown,
 } from "lucide-react";
+import {
+  LocalPaymentReviewDetails,
+  OwnerPaymentReviewGuidance,
+} from "./payment-review-details";
 import { useApp } from "./context";
 import {
   ClientCardTools,
@@ -795,13 +799,7 @@ export default function Profile({
         )}
         {tab === "Payments" && data.permissions.finance && (
           <>
-            {initialTab === "Payments" && (
-              <p className="info-box" role="status">
-                {t(
-                  "Local CRM accounting records are not independently verified evidence of payment for this learner’s Portal access.",
-                )}
-              </p>
-            )}
+            {initialTab === "Payments" && <OwnerPaymentReviewGuidance />}
             <div className="section-label">
               <h3>{t("Payment history")}</h3>
               {data.permissions.editFinance && (
@@ -835,6 +833,9 @@ export default function Profile({
                     )}
                   </Badge>
                 </div>
+                {initialTab === "Payments" && data.permissions.ownerRegistry && (
+                  <LocalPaymentReviewDetails contactId={id} chargeId={ch.id} />
+                )}
                 <div className="profile-stat-strip">
                   <div>
                     <small>{t("Amount")}</small>
