@@ -491,6 +491,8 @@ test(
     const review = (id) => actor(`${ownerRoute}/${id}/review`, {});
     const records = async () =>
       (await request(ownerRoute, { cookie: owner })).data.records;
+    const paymentReview = (id, cookie = owner) =>
+      request(`${ownerRoute}/${id}/payment-review`, { cookie });
     const state = async (cookie) =>
       (await request("/api/state", { cookie: cookie || owner })).data;
     async function createContact(label) {
@@ -529,6 +531,7 @@ test(
       "review required",
     );
     for (const id of [a, b, c]) assert.equal((await review(id)).status, 200);
+    assert.equal((await paymentReview(a)).status, 404);
     assert.equal(
       (
         await choose(a, {
@@ -611,6 +614,7 @@ test(
       assert.equal((await choose(a, linkedContact, cookie)).status, 403);
       assert.equal((await confirm(a, selection, cookie)).status, 403);
       assert.equal((await request(ownerRoute, { cookie })).status, 403);
+      assert.equal((await paymentReview(a, cookie)).status, 403);
     }
     const linked = await confirm(a, selection);
     assert.equal(linked.status, 200);
@@ -619,6 +623,14 @@ test(
       selection.contact_reference,
     );
     assert.equal(linked.data.association.associated_by, 1);
+    const paymentHandoff = await paymentReview(a);
+    assert.equal(paymentHandoff.status, 200);
+    assert.equal(paymentHandoff.headers.get("cache-control"), "no-store");
+    assert.deepEqual(paymentHandoff.data, { selection });
+    assert.equal((await paymentReview(b)).status, 404);
+    assert.equal((await paymentReview(a, otherAdmin)).status, 403);
+    assert.equal((await request(`${ownerRoute}/${a}/payment-review`)).status, 401);
+    assert.equal((await request(`${ownerRoute}/${a}/payment-review?contact_id=${firstContact.id}`, { cookie: owner })).status, 400);
     assert.deepEqual((await confirm(a, selection)).data, linked.data);
     assert.equal(
       (await confirm(a, otherSelection)).status,
@@ -638,6 +650,7 @@ test(
     );
     const workspace = await state();
     assert.equal(workspace.enrollments.length, 0);
+    assert.equal(workspace.payments.length, 0);
     assert.equal(workspace.contacts.length, 2);
     assert.ok(!JSON.stringify(workspace).includes(selection.contact_reference));
     assert.ok(
@@ -683,6 +696,7 @@ test(
       (x) => x.learner_id === a,
     ).association;
     assert.equal(association.contact_id, null);
+    assert.equal((await paymentReview(a)).status, 404);
     assert.equal(association.contact_reference, selection.contact_reference);
     assert.equal(
       association.associated_at,
@@ -721,6 +735,8 @@ test(
       selection.contact_reference,
     );
     assert.equal((await confirm(b, replacementRef)).status, 200);
+    assert.equal((await paymentReview(a)).status, 404);
+    assert.deepEqual((await paymentReview(b)).data, { selection: replacementRef });
     assert.equal(
       (await records()).find((x) => x.learner_id === a).association.contact_id,
       null,
@@ -752,6 +768,7 @@ test(
       "DELETED",
     );
     assert.equal((await choose(b, replacement)).status, 404);
+    assert.equal((await paymentReview(b)).status, 404);
     assert.equal((await confirm(b, replacementRef)).status, 404);
     assert.equal((await register(b)).data.status, "DELETED");
     assert.ok(!(await records()).some((x) => x.learner_id === b));

@@ -51,9 +51,11 @@ import {
 export default function Profile({
   id,
   onClose,
+  initialTab,
 }: {
   id: number;
   onClose: () => void;
+  initialTab?: "Payments";
 }) {
   const {
     data,
@@ -152,7 +154,9 @@ export default function Profile({
   const appointments = (data.appointments || []).filter(
     (a) => a.contact_id === id,
   );
-  const [tab, setTab] = useState("Overview");
+  const [tab, setTab] = useState(
+    initialTab === "Payments" && data.permissions.finance ? "Payments" : "Overview",
+  );
   const enrollments = data.enrollments.filter((e) => e.contact_id === id);
   const opportunities = data.opportunities.filter((o) => o.contact_id === id);
   const charges = data.charges.filter((ch) => ch.contact_id === id);
@@ -789,8 +793,15 @@ export default function Profile({
             )}
           </>
         )}
-        {tab === "Payments" && (
+        {tab === "Payments" && data.permissions.finance && (
           <>
+            {initialTab === "Payments" && (
+              <p className="info-box" role="status">
+                {t(
+                  "Local CRM accounting records are not independently verified evidence of payment for this learner’s Portal access.",
+                )}
+              </p>
+            )}
             <div className="section-label">
               <h3>{t("Payment history")}</h3>
               {data.permissions.editFinance && (

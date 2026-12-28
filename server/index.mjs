@@ -460,7 +460,7 @@ app.use("/api", (req, res, next) => {
   req.user = session;
   next();
 });
-installOwnerRegistrationRoutes(app);
+installOwnerRegistrationRoutes(app, { canFinance });
 app.post("/api/logout", (req, res) => {
   const token = (req.headers.cookie || "")
     .split(";")

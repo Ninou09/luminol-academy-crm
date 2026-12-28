@@ -1,4 +1,7 @@
 export const arabic: Record<string, string> = {
+  "Review local payments": "مراجعة المدفوعات المحلية",
+  "Unable to open the associated payment records. Refresh the registration and workspace, then try again.": "تعذّر فتح سجلات الدفع المرتبطة. حدّث سجل التسجيلات ومساحة العمل ثم أعد المحاولة.",
+  "Local CRM accounting records are not independently verified evidence of payment for this learner’s Portal access.": "السجلات المحاسبية المحلية في نظام الإدارة ليست إثباتًا مستقلًا ومتحققًا منه للدفع مقابل صلاحية دخول هذا المتعلم إلى البوابة.",
   "Owner reconciliation overview": "لوحة متابعة المالك",
   "Counts cover registrations already received by CRM, excluding deleted accounts. The registry may not include all Portal accounts.":
     "تشمل الأعداد التسجيلات التي استلمها نظام الإدارة بالفعل، باستثناء الحسابات المحذوفة. قد لا يشمل السجل جميع حسابات البوابة.",

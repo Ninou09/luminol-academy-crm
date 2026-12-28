@@ -1,5 +1,8 @@
 /** French interface (Algeria). Keys are the English source texts. */
 export const french: Record<string, string> = {
+  "Review local payments": "Examiner les paiements locaux",
+  "Unable to open the associated payment records. Refresh the registration and workspace, then try again.": "Impossible d’ouvrir les paiements associés. Actualisez le registre et l’espace de travail, puis réessayez.",
+  "Local CRM accounting records are not independently verified evidence of payment for this learner’s Portal access.": "Les écritures comptables locales du CRM ne constituent pas une preuve de paiement vérifiée indépendamment pour l’accès au portail de cet apprenant.",
   "Owner reconciliation overview": "Vue de suivi du propriétaire",
   "Counts cover registrations already received by CRM, excluding deleted accounts. The registry may not include all Portal accounts.":
     "Les chiffres concernent les inscriptions déjà reçues par le CRM, hors comptes supprimés. Le registre peut ne pas inclure tous les comptes du portail.",

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./types";
+import { paymentReviewContact } from "./payment-review";
 import { useApp } from "./context";
 import { Badge, Button, Dialog, PageHead } from "./ui";
 
@@ -138,6 +139,61 @@ export function OwnerReviewOverview({
         )}
       </div>
     </section>
+  );
+}
+
+export function OwnerPaymentReviewButton({
+  record,
+  disabled = false,
+}: {
+  record: Registration;
+  disabled?: boolean;
+}) {
+  const { data, t, profile } = useApp();
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (
+    !data.permissions.ownerRegistry ||
+    !data.permissions.finance ||
+    !record.reviewed_at ||
+    !record.association ||
+    record.association.contact_id === null
+  )
+    return null;
+  async function review() {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const result = await api(
+        `/owner/student-registrations/${encodeURIComponent(record.learner_id)}/payment-review`,
+      );
+      const id = paymentReviewContact(record, result?.selection, data.contacts);
+      if (id === null) throw new Error("Review selection changed");
+      profile(id, "Payments");
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        disabled={disabled || loading}
+        onClick={() => void review()}
+      >
+        {t("Review local payments")}
+      </Button>
+      {failed && (
+        <p role="alert">
+          {t(
+            "Unable to open the associated payment records. Refresh the registration and workspace, then try again.",
+          )}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -443,6 +499,10 @@ export function StudentRegistrations() {
                               )}
                             </p>
                           )}
+                          <OwnerPaymentReviewButton
+                            record={record}
+                            disabled={busy}
+                          />
                         </td>
                       </tr>
                     ))}

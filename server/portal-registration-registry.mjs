@@ -227,7 +227,45 @@ export function installPortalRegistrations(app) {
 
 // Install behind the ordinary CRM session middleware, then enforce the separate
 // owner permission again on every read and write. No pumpEvents() or outbound mail.
-export function installOwnerRegistrationRoutes(app) {
+export function installOwnerRegistrationRoutes(
+  app,
+  { canFinance = () => false } = {},
+) {
+  // Read-only routing handoff. Re-check the current immutable association and
+  // the existing finance permission; never infer identity from a name or row ID.
+  app.get(
+    "/api/owner/student-registrations/:learnerId/payment-review",
+    (req, res, next) => {
+      try {
+        requireValue(
+          isRegistryOwner(req.user) && canFinance(req.user),
+          "Only the verified workspace owner with finance access can review these records.",
+          403,
+        );
+        requireValue(
+          typeof req.params.learnerId === "string" &&
+            req.params.learnerId.length === 25 &&
+            learnerIdPattern.test(req.params.learnerId) &&
+            Object.keys(req.query).length === 0,
+          "Invalid learner reference.",
+        );
+        res.set("Cache-Control", "no-store");
+        const selection = one(
+          `SELECT p.learner_id,a.contact_reference,c.id AS contact_id,c.created_at AS contact_created_at
+           FROM portal_student_registrations p
+           JOIN portal_student_contact_associations a ON a.learner_id=p.learner_id
+           JOIN crm_portal_contact_references r ON r.contact_reference=a.contact_reference
+           JOIN contacts c ON c.id=r.contact_id AND c.created_at=r.contact_created_at
+           WHERE p.learner_id=? AND p.reviewed_at IS NOT NULL AND p.deleted_at IS NULL`,
+          req.params.learnerId,
+        );
+        requireValue(selection, "Current associated contact unavailable.", 404);
+        res.json({ selection });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
   app.get("/api/owner/student-registrations", (req, res, next) => {
     try {
       requireValue(

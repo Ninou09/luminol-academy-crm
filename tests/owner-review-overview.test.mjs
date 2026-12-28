@@ -16,7 +16,7 @@ test("owner reconciliation overview renders local counts and honest evidence bou
     server: { middlewareMode: true, hmr: false, watch: null },
   });
   t.after(() => vite.close());
-  const { OwnerReviewOverview } = await vite.ssrLoadModule(
+  const { OwnerReviewOverview, OwnerPaymentReviewButton } = await vite.ssrLoadModule(
     "/src/student-registrations.tsx",
   );
   const { AppContext } = await vite.ssrLoadModule("/src/context.tsx");
@@ -130,6 +130,23 @@ test("owner reconciliation overview renders local counts and honest evidence bou
       missing.split("<strong>" + unavailable + "</strong>").length - 1,
       9,
     );
+  }
+  const record = {
+    learner_id: "c" + "a".repeat(24),
+    reviewed_at: "2026-12-27T12:30:00.000Z",
+    association: { contact_reference: "crm-contact-" + "a".repeat(32), contact_id: 7 },
+  };
+  function paymentReviewButton(locale, permissions = { ...allowed, finance: true }, current = record) {
+    const dictionary = locale === "ar" ? arabic : locale === "fr" ? french : {};
+    return renderToStaticMarkup(createElement(AppContext.Provider, {
+      value: { t: (key) => dictionary[key] || key, data: { permissions, contacts: [] }, profile: () => assert.fail("SSR cannot open a contact") },
+    }, createElement(OwnerPaymentReviewButton, { record: current })));
+  }
+  for (const [locale, label] of [["en", "Review local payments"], ["fr", "Examiner les paiements locaux"], ["ar", "مراجعة المدفوعات المحلية"]]) {
+    assert.ok(paymentReviewButton(locale).includes(label));
+    assert.equal(paymentReviewButton(locale, { ...allowed, finance: false }), "");
+    assert.equal(paymentReviewButton(locale, { ...allowed, finance: true, ownerRegistry: false }), "");
+    assert.equal(paymentReviewButton(locale, { ...allowed, finance: true }, { ...record, association: { ...record.association, contact_id: null } }), "");
   }
   const restricted = render("en", {
     ...allowed,

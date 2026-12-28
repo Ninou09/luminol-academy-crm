@@ -213,13 +213,19 @@ export default function App() {
   const [page, setPage] = useState("Overview"),
     [pageFilter, setPageFilter] = useState("");
   const [modal, setModal] = useState<ModalData | null>(null),
-    [contactId, setContactId] = useState<number | null>(null),
+    [contactView, setContactView] = useState<{
+      id: number;
+      initialTab?: "Payments";
+    } | null>(null),
     [search, setSearch] = useState(""),
     [showSearch, setShowSearch] = useState(false),
     [quick, setQuick] = useState(false),
     [phoneBooking, setPhoneBooking] = useState(false),
     [mobile, setMobile] = useState(false),
     [panel, setPanel] = useState("");
+  const contactId = contactView?.id ?? null;
+  const setContactId = (id: number | null) =>
+    setContactView(id === null ? null : { id });
   const [notice, setNotice] = useState<{
     text: string;
     undo?: () => void;
@@ -401,7 +407,8 @@ export default function App() {
     go,
     pageFilter,
     open,
-    profile: (id: number) => setContactId(id),
+    profile: (id: number, initialTab?: "Payments") =>
+      setContactView({ id, initialTab }),
     toast,
     refresh,
     perform,
@@ -787,8 +794,9 @@ export default function App() {
         {contactId && (
           <div inert={!!modal || showSearch}>
             <Profile
-              key={contactId}
+              key={`${contactId}:${contactView?.initialTab ?? "Overview"}`}
               id={contactId}
+              initialTab={contactView?.initialTab}
               onClose={() => setContactId(null)}
             />
           </div>
