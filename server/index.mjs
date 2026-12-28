@@ -3296,7 +3296,8 @@ write("/api/trash/:id/restore", ["admin"], (req) => {
             "documents",
             "drafts",
             "attendance",
-            "appointments",
+            // Appointments are not leaves: session_notes refers to their ID.
+            // Reusing a different ID could attach a restored note to another client.
             "flag_resolutions",
             "message_templates",
             "waitlists",
@@ -3307,6 +3308,14 @@ write("/api/trash/:id/restore", ["admin"], (req) => {
           insert(table, rest);
         }
       } catch (error) {
+        if (
+          table === "appointments" &&
+          error.message.includes("appointments.id")
+        )
+          throw new ApiError(
+            409,
+            "This item cannot be restored safely because another appointment uses its original number. It remains in the trash.",
+          );
         throw new ApiError(
           409,
           /UNIQUE/.test(error.message)
