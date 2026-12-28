@@ -60,8 +60,32 @@ receipt (scope, opaque receipt/command ID, canonical payload and audit hashes,
 fixture enqueue timestamp, delivery state), not the executable payload.
 `getReceipt(commandId)` verifies ledger/outbox pairing, canonical JSON/hash
 agreement, exact wire projection and structural consistency of the complete
-synthetic history before returning that receipt. The repository has no sender
-API, no method to mark a command delivered and no external acknowledgment.
+synthetic history before returning that receipt. The fixture-only
+`verifyFixtureAcknowledgment(expectedCommandId, acknowledgment)` compares a
+separately selected command ID against the exact Portal synthetic ACK schema:
+
+```json
+{
+  "kind": "ACCEPT",
+  "contract_version": 1,
+  "scope": "ACCOUNT_ADMINISTRATION_ONLY",
+  "command_id": "crm:access-decision:00000000-0000-4000-8000-000000000001",
+  "payload_sha256": "80ba1e34688ee68ad6daae0fdc58626d02b87bf26662ebadac63571292636e76",
+  "liveApplyEligible": false
+}
+```
+
+This digest is for the fictional canonical `GRANT_FREE` command in the test
+fixture, not a signature. Only `ACCEPT` or `REPLAY`, exact v1 shape, scope,
+expected ID and stored canonical payload digest can match. Unknown, changed,
+malformed or unexpected live acknowledgments are review results, not successes;
+corrupted persisted history fails integrity checks. An exact older ACK can
+still match its immutable receipt after a revoke, with no executable command.
+Both matching and rejected comparisons are read-only: the local durable receipt
+remains `NOT_SENT`, and no delivery or access is inferred. Plain fixture hashes
+are restricted to the opaque strict access-command shape, not private links or
+sensitive data. The repository still has no sender, no authenticated remote
+receipt, and no method to mark a command delivered.
 
 Every result and receipt has `liveDispatchEligible: false` and
 `liveAccessGranted: false`. Local hashes detect inconsistent stored artifacts;

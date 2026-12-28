@@ -114,6 +114,28 @@ function accepted(result) {
   assert.equal(result.receipt.payload, undefined);
   return result.receipt;
 }
+// Exact Portal synthetic ACK shape, derived from strict validated fixture bytes.
+function acknowledgment(receipt, kind = "ACCEPT") {
+  return {
+    kind,
+    contract_version: 1,
+    scope: "ACCOUNT_ADMINISTRATION_ONLY",
+    command_id: receipt.commandId,
+    payload_sha256: receipt.payloadSha256,
+    liveApplyEligible: false,
+  };
+}
+function matched(result, receipt, kind) {
+  assert.deepEqual(result, {
+    kind: "fixture-acknowledgment-matched",
+    acknowledgmentKind: kind,
+    receipt,
+    liveDispatchEligible: false,
+    liveAccessGranted: false,
+  });
+  assert.equal(result.receipt.deliveryState, "NOT_SENT");
+  assert.equal(result.fixtureCommand, undefined);
+}
 function rejected(result, reason) {
   assert.equal(result.kind, "review", JSON.stringify(result));
   if (reason) assert.equal(result.reason, reason);
@@ -177,6 +199,7 @@ test("atomic enqueue stores exact canonical payload/audit and durable local rece
   try {
     const repo = open(db, enable);
     assert.deepEqual(repo.getReceipt(f.request.commandId), receipt);
+    matched(repo.verifyFixtureAcknowledgment(f.request.commandId, acknowledgment(receipt, "REPLAY")), receipt, "REPLAY");
     assert.equal(repo.getReceipt("bad-id"), null);
     assert.equal(repo.getReceipt("crm:access-decision:" + uuid(100)), null);
     const replay = repo.enqueue({ ...f, asOfMs: NOW + 600000 });
@@ -187,6 +210,46 @@ test("atomic enqueue stores exact canonical payload/audit and durable local rece
   } finally {
     db.close();
   }
+});
+test("strict synthetic acknowledgments bind separately selected immutable command and exact payload only", (t) => {
+  const db = memory(t), repo = open(db, enable);
+  const f = fixture(), grant = accepted(repo.enqueue(f));
+  // Cross-repository canonical vector for the strict GRANT_FREE fixture.
+  assert.equal(grant.payloadSha256, "80ba1e34688ee68ad6daae0fdc58626d02b87bf26662ebadac63571292636e76");
+  const verify = (ack, id = grant.commandId) => repo.verifyFixtureAcknowledgment(id, ack);
+  const accept = acknowledgment(grant);
+  matched(verify(accept), grant, "ACCEPT");
+  matched(verify(acknowledgment(grant, "REPLAY")), grant, "REPLAY");
+  matched(verify(Object.fromEntries(Object.entries(accept).reverse())), grant, "ACCEPT");
+  for (const bad of [
+    null,
+    {},
+    [accept],
+    { ...accept, kind: "REJECT" },
+    { ...accept, contract_version: 2 },
+    { ...accept, scope: "OTHER" },
+    { ...accept, command_id: "wrong" },
+    { ...accept, payload_sha256: "A".repeat(64) },
+    { ...accept, liveApplyEligible: true },
+    { ...accept, extra: "unexpected" },
+    Object.create(accept),
+  ]) rejected(verify(bad), "invalid-acknowledgment");
+  rejected(verify(accept, "wrong"), "invalid-acknowledgment");
+  rejected(verify({ ...accept, payload_sha256: "a".repeat(64) }), "acknowledgment-conflict");
+  const unknown = "crm:access-decision:" + uuid(999);
+  rejected(verify({ ...accept, command_id: unknown }, unknown), "unknown-command");
+
+  const revoke = accepted(repo.enqueue(fixture({ id: 2, version: 2, decision: "REVOKE", at: NOW + 1000 })));
+  // A valid ACK for another command cannot satisfy this expected command.
+  rejected(verify(acknowledgment(revoke)), "acknowledgment-conflict");
+  rejected(verify({ ...accept, payload_sha256: revoke.payloadSha256 }), "acknowledgment-conflict");
+  matched(verify(acknowledgment(revoke), revoke.commandId), revoke, "ACCEPT");
+  // An exact historical comparison is still read-only after terminal revoke.
+  matched(verify(acknowledgment(grant, "REPLAY")), grant, "REPLAY");
+  assert.deepEqual(repo.getReceipt(grant.commandId), grant);
+  assert.deepEqual(repo.getReceipt(revoke.commandId), revoke);
+  assert.deepEqual(counts(db), [2, 2]);
+  assert.deepEqual(db.prepare("SELECT DISTINCT delivery_state FROM synthetic_owner_access_outbox").all().map(row => row.delivery_state), ["NOT_SENT"]);
 });
 test("same canonical command is idempotent and conflicts leave existing rows/receipt untouched", (t) => {
   const db = memory(t),
@@ -438,7 +501,8 @@ test("schema or canonical payload corruption fails closed instead of returning a
   const db = memory(t),
     repo = open(db, enable),
     f = fixture();
-  accepted(repo.enqueue(f));
+  const receipt = accepted(repo.enqueue(f));
+  const ack = acknowledgment(receipt);
   const trigger = db
     .prepare(
       "SELECT sql FROM sqlite_schema WHERE name='synthetic_owner_access_outbox_no_update'",
@@ -452,6 +516,7 @@ test("schema or canonical payload corruption fails closed instead of returning a
   );
   db.exec(trigger);
   assert.throws(() => repo.getReceipt(f.request.commandId), /integrity/);
+  assert.throws(() => repo.verifyFixtureAcknowledgment(f.request.commandId, ack), /integrity/);
   assert.throws(() => open(db, enable), /integrity/);
 });
 test(

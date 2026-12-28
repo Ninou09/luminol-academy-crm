@@ -309,5 +309,45 @@ export function createSyntheticOwnerAccessOutbox(db, options = {}) {
           rows.find((row) => row.receipt.commandId === id)?.receipt ?? null,
       );
     },
+    // Compare an untrusted fixture acknowledgment to the separately selected
+    // immutable local command. Matching bytes are not authentication, transport
+    // or delivery proof; neither receipt nor history is altered.
+    verifyFixtureAcknowledgment(expectedCommandId, acknowledgment) {
+      if (
+        !commandId(expectedCommandId) ||
+        !exact(acknowledgment, [
+          "kind",
+          "contract_version",
+          "scope",
+          "command_id",
+          "payload_sha256",
+          "liveApplyEligible",
+        ]) ||
+        !["ACCEPT", "REPLAY"].includes(acknowledgment.kind) ||
+        acknowledgment.contract_version !== 1 ||
+        acknowledgment.scope !== "ACCOUNT_ADMINISTRATION_ONLY" ||
+        !commandId(acknowledgment.command_id) ||
+        typeof acknowledgment.payload_sha256 !== "string" ||
+        !/^[a-f0-9]{64}$/.test(acknowledgment.payload_sha256) ||
+        acknowledgment.liveApplyEligible !== false
+      )
+        return review("invalid-acknowledgment");
+      if (acknowledgment.command_id !== expectedCommandId)
+        return review("acknowledgment-conflict");
+      return checked((rows) => {
+        const row = rows.find(
+          (entry) => entry.receipt.commandId === expectedCommandId,
+        );
+        if (!row) return review("unknown-command");
+        if (row.receipt.payloadSha256 !== acknowledgment.payload_sha256)
+          return review("acknowledgment-conflict");
+        return {
+          kind: "fixture-acknowledgment-matched",
+          acknowledgmentKind: acknowledgment.kind,
+          receipt: row.receipt,
+          ...inert,
+        };
+      });
+    },
   });
 }
