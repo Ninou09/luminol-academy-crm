@@ -381,6 +381,103 @@ test(
     await write(`/api/placement/${pd}`, {}, admin, "DELETE");
     assert.deepEqual((await state(admin)).placements, []);
 
+    await t.test("consultation records follow the assigned specialist", async () => {
+      const deskEmail = "synthetic-desk@example.test";
+      await write("/api/users", {
+        name: "Synthetic desk",
+        email: deskEmail,
+        role: "admissions",
+        password,
+      });
+      const desk = await login(deskEmail);
+      const booking = (staff_id, contact_id, hour, title) => ({
+        kind: "Consultation",
+        title,
+        staff_id,
+        contact_id,
+        starts_at: `2027-02-01T${hour}:00:00.000Z`,
+        ends_at: `2027-02-01T${hour}:30:00.000Z`,
+        allow_overlap: true,
+      });
+      const own = (await write("/api/appointments", booking(a.id, shared, "09", "Synthetic A booking"), a.cookie)).id;
+      const peer = (await write("/api/appointments", booking(b.id, shared, "10", "Synthetic B booking"), b.cookie)).id;
+      const unassigned = (await write("/api/appointments", booking(null, shared, "11", "Synthetic desk booking"), desk)).id;
+      const other = (await write("/api/appointments", booking(b.id, another, "12", "Synthetic other booking"))).id;
+      const personal = (await write("/api/appointments", booking(a.id, null, "13", "Synthetic personal time"), a.cookie)).id;
+      assert.deepEqual(sortedIds((await state(a.cookie)).appointments), [own, personal]);
+      assert.deepEqual(sortedIds((await state(b.cookie)).appointments), [peer, other]);
+      assert.deepEqual(sortedIds((await state(admin)).appointments), [own, peer, unassigned, other, personal]);
+      assert.deepEqual(sortedIds((await state(desk)).appointments), [own, peer, unassigned, other, personal]);
+      const deny = async (path, body, method = "POST") => {
+        const response = await request(path, { body, method, cookie: a.cookie });
+        assert.equal(response.status, 403, path);
+      };
+      for (const id of [peer, unassigned, other]) {
+        await deny(`/api/appointments/${id}`, { title: "Synthetic wrong assignment" }, "PATCH");
+        await deny(`/api/appointments/${id}/checkin`, {});
+        await deny(`/api/appointments/${id}/note`, { text: "Synthetic wrong assignment" });
+        await deny("/api/reminders", { kind: "appointment", ref_id: id });
+        await deny(`/api/appointments/${id}`, {}, "DELETE");
+      }
+      // The reminder-linked send path must reject these records before any
+      // provider work. This fixture has no configured messaging credentials.
+      await deny("/api/whatsapp/send", {
+        contact_id: shared, kind: "appointment", ref_id: peer,
+        text: "Synthetic scope check",
+      });
+      const mismatchedReminder = await request("/api/whatsapp/send", {
+        body: { contact_id: another, kind: "appointment", ref_id: own, text: "Synthetic scope check" },
+        cookie: admin,
+      });
+      assert.equal(mismatchedReminder.status, 403);
+      await deny("/api/appointments", booking(b.id, shared, "14", "Synthetic wrong specialist"));
+      await deny("/api/appointments", booking(null, shared, "14", "Synthetic no specialist"));
+      await deny("/api/appointments", booking(a.id, another, "14", "Synthetic wrong learner"));
+      await deny(`/api/appointments/${own}`, { staff_id: b.id }, "PATCH");
+      await deny(`/api/appointments/${own}`, { contact_id: another }, "PATCH");
+      const conflict = await request("/api/appointments", {
+        body: { ...booking(a.id, shared, "10", "Synthetic conflict"), allow_overlap: false },
+        cookie: a.cookie,
+      });
+      assert.equal(conflict.status, 409);
+      assert.equal(conflict.data.overlap, true);
+      assert.equal(JSON.stringify(conflict.data).includes("Synthetic B booking"), false);
+      let allBookings = await state(admin);
+      assert.deepEqual(sortedIds(allBookings.appointments), [own, peer, unassigned, other, personal]);
+      assert.equal(allBookings.appointments.find((x) => x.id === peer).title, "Synthetic B booking");
+      assert.equal(allBookings.appointments.find((x) => x.id === peer).checked_in_at, "");
+      assert.deepEqual((await state(a.cookie)).sessionNotes, []);
+      assert.deepEqual((await state(a.cookie)).reminders, []);
+      await write(`/api/appointments/${own}`, { title: "Synthetic updated booking" }, a.cookie, "PATCH");
+      await write(`/api/appointments/${own}/checkin`, {}, a.cookie);
+      await write(`/api/appointments/${own}/note`, { text: "Synthetic own note" }, a.cookie);
+      const ra = (await write("/api/reminders", { kind: "appointment", ref_id: own }, a.cookie)).id;
+      const rb = (await write("/api/reminders", { kind: "appointment", ref_id: peer }, b.cookie)).id;
+      await write(`/api/appointments/${unassigned}/checkin`, {}, desk);
+      assert.deepEqual((await state(a.cookie)).sessionNotes.map((n) => n.appointment_id), [own]);
+      assert.deepEqual(sortedIds((await state(a.cookie)).reminders), [ra]);
+      assert.deepEqual(sortedIds((await state(b.cookie)).reminders), [rb]);
+      await write(`/api/appointments/${own}`, { staff_id: b.id, allow_overlap: true }, admin, "PATCH");
+      const afterA = await state(a.cookie), afterB = await state(b.cookie);
+      assert.deepEqual(sortedIds(afterA.appointments), [personal]);
+      assert.deepEqual(afterA.sessionNotes, []);
+      assert.deepEqual(afterA.reminders, []);
+      assert.deepEqual(sortedIds(afterB.appointments), [own, peer, other]);
+      assert.deepEqual(afterB.sessionNotes, []);
+      assert.deepEqual(sortedIds(afterB.reminders), [ra, rb]);
+      await deny(`/api/appointments/${own}/note`, { text: "Synthetic old assignment" });
+      assert.equal((await request(`/api/appointments/${own}/note`, {
+        body: { text: "Synthetic other author" }, cookie: b.cookie,
+      })).status, 403);
+      await write(`/api/appointments/${own}`, { title: "Synthetic reassigned booking" }, b.cookie, "PATCH");
+      await write(`/api/appointments/${personal}`, {}, a.cookie, "DELETE");
+      allBookings = await state(admin);
+      assert.deepEqual(sortedIds(allBookings.appointments), [own, peer, unassigned, other]);
+      for (const id of [own, peer, unassigned, other])
+        await write(`/api/appointments/${id}`, {}, admin, "DELETE");
+      assert.deepEqual((await state(admin)).appointments, []);
+    });
+
     // Contact-scoped notifications follow the same roster boundary. Existing
     // valid notifications must also disappear from a former recipient's view
     // when the assigned cohort changes.

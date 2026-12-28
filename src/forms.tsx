@@ -233,7 +233,10 @@ export default function Forms({
                 kind: modal.extra?.kind || "Psychology consultation",
                 title: modal.extra?.title || (pack ? pack.title : ""),
                 contact_id: c?.id || "",
-                staff_id: modal.extra?.staff_id || data.user.id,
+                staff_id:
+                  data.user.role === "instructor"
+                    ? data.user.id
+                    : modal.extra?.staff_id || data.user.id,
                 package_id: pack?.id || "",
                 starts_at: `${day}T${start}`,
                 ends_at: `${day}T${end}`,
@@ -758,7 +761,10 @@ export default function Forms({
           "staff_id",
           "With",
           specialists.map((u) => [u.id, u.name]),
-          { required: false },
+          {
+            required: data.user.role === "instructor",
+            disabled: data.user.role === "instructor",
+          },
         ),
         ...((data.packages || []).some(
           (p) => String(p.contact_id) === String(values.contact_id),

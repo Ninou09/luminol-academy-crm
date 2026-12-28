@@ -1,4 +1,8 @@
 import express from "express";
+import {
+  canAccessAppointment,
+  scopedAppointmentSnapshot,
+} from "./appointment-scope.mjs";
 import { installPortalEnquiryStatus } from "./portal-enquiry-status.mjs";
 import {
   installPortalRegistrations,
@@ -240,6 +244,15 @@ function cohortAccess(u, id) {
     403,
   );
   return c;
+}
+function appointmentAccess(u, id) {
+  const a = found("appointments", id, "Appointment");
+  must(
+    canAccessAppointment(u, a),
+    "This appointment is not assigned to you.",
+    403,
+  );
+  return a;
 }
 function contactAccess(u, id) {
   const c = one("SELECT * FROM contacts WHERE id=?", integer(id, "Contact"));
@@ -633,11 +646,9 @@ function fullState(u) {
     sessions: all("SELECT * FROM sessions ORDER BY starts_at").filter((s) =>
       cohortIds.has(s.cohort_id),
     ),
-    appointments: all("SELECT * FROM appointments ORDER BY starts_at").filter(
-      (a) =>
-        !instructor ||
-        a.staff_id === u.id ||
-        (a.contact_id && ids.has(a.contact_id)),
+    ...scopedAppointmentSnapshot(
+      u,
+      new Date(Date.now() - 14 * 86400000).toISOString(),
     ),
     serviceTypes,
     packages: packageRows().filter((p) => ids.has(p.contact_id)),
@@ -649,7 +660,6 @@ function fullState(u) {
     )
       .filter((x) => ids.has(x.contact_id))
       .map((x) => ({ ...x, answers: JSON.parse(x.answers) })),
-    sessionNotes: all("SELECT * FROM session_notes WHERE user_id=?", u.id),
     placements: all(
       "SELECT * FROM placement_results ORDER BY taken_on DESC",
     ).filter((x) => ids.has(x.contact_id)),
@@ -705,10 +715,6 @@ function fullState(u) {
         x.id,
       ).map((r) => r.user_id),
     })),
-    reminders: all(
-      "SELECT * FROM reminders WHERE sent_at >= ? ORDER BY id DESC",
-      new Date(Date.now() - 14 * 86400000).toISOString(),
-    ),
     trash:
       u.role === "admin"
         ? all(
@@ -2441,7 +2447,7 @@ del("/api/sessions/:id", ["admin", "academic"], (req) => {
 });
 
 // Calendar appointments (consultations, meetings, anything not tied to a group)
-function appointmentFields(b, existing = {}) {
+function appointmentFields(user, b, existing = {}) {
   const start = instant(b.starts_at ?? existing.starts_at, "Start time"),
     end = instant(b.ends_at ?? existing.ends_at, "End time");
   must(end > start, "The appointment must end after it starts.");
@@ -2450,7 +2456,13 @@ function appointmentFields(b, existing = {}) {
   const staffId = b.staff_id !== undefined ? b.staff_id : existing.staff_id;
   const packageId =
     b.package_id !== undefined ? b.package_id : existing.package_id;
-  const contact = contactId ? found("contacts", contactId, "Client") : null;
+  const staff = staffId ? found("users", staffId, "Staff member") : null;
+  must(
+    canAccessAppointment(user, { staff_id: staff?.id ?? null }),
+    "This appointment is not assigned to you.",
+    403,
+  );
+  const contact = contactId ? contactAccess(user, contactId) : null;
   let pack = null;
   if (packageId) {
     pack = found("packages", packageId, "Package");
@@ -2463,7 +2475,7 @@ function appointmentFields(b, existing = {}) {
     kind: text(b.kind ?? existing.kind ?? "Consultation", "Type", 60),
     title: text(b.title ?? existing.title, "Title", 150),
     contact_id: contact?.id ?? null,
-    staff_id: staffId ? found("users", staffId, "Staff member").id : null,
+    staff_id: staff?.id ?? null,
     package_id: pack?.id ?? null,
     starts_at: start,
     ends_at: end,
@@ -2494,11 +2506,13 @@ function meetingUrl(b, existing) {
   return existing.meeting_url || "";
 }
 /** The same person cannot be booked twice at the same time (unless forced). */
-function checkOverlap(values, ignoreId, force) {
+function checkOverlap(user, values, ignoreId, force) {
+  const title = (a) =>
+    a && canAccessAppointment(user, a) ? a.title : "another appointment";
   if (force || values.status === "Cancelled") return;
   if (values.contact_id) {
     const busy = one(
-      "SELECT a.title FROM appointments a WHERE a.contact_id=? AND a.id<>? AND a.status<>'Cancelled' AND a.starts_at<? AND a.ends_at>?",
+      "SELECT a.title,a.staff_id FROM appointments a WHERE a.contact_id=? AND a.id<>? AND a.status<>'Cancelled' AND a.starts_at<? AND a.ends_at>?",
       values.contact_id,
       ignoreId || 0,
       values.ends_at,
@@ -2506,7 +2520,7 @@ function checkOverlap(values, ignoreId, force) {
     );
     must(
       !busy,
-      `This client already has “${busy?.title}” at that time. Choose another time or confirm.`,
+      `This client already has “${title(busy)}” at that time. Choose another time or confirm.`,
       409,
       { overlap: true },
     );
@@ -2517,7 +2531,7 @@ function checkOverlap(values, ignoreId, force) {
     !/zoom|meet|jitsi|online|en ligne|whatsapp|téléphone|phone/i.test(room)
   ) {
     const taken = one(
-      "SELECT a.title FROM appointments a WHERE lower(a.location)=lower(?) AND a.id<>? AND a.status<>'Cancelled' AND a.starts_at<? AND a.ends_at>?",
+      "SELECT a.title,a.staff_id FROM appointments a WHERE lower(a.location)=lower(?) AND a.id<>? AND a.status<>'Cancelled' AND a.starts_at<? AND a.ends_at>?",
       room,
       ignoreId || 0,
       values.ends_at,
@@ -2525,14 +2539,14 @@ function checkOverlap(values, ignoreId, force) {
     );
     must(
       !taken,
-      `The room “${room}” is already used by “${taken?.title}” at that time. Choose another room or confirm.`,
+      `The room “${room}” is already used by “${title(taken)}” at that time. Choose another room or confirm.`,
       409,
       { overlap: true },
     );
   }
   if (!values.staff_id) return;
   const clash = one(
-    "SELECT a.title, a.starts_at FROM appointments a WHERE a.staff_id=? AND a.id<>? AND a.status<>'Cancelled' AND a.starts_at<? AND a.ends_at>?",
+    "SELECT a.title,a.staff_id FROM appointments a WHERE a.staff_id=? AND a.id<>? AND a.status<>'Cancelled' AND a.starts_at<? AND a.ends_at>?",
     values.staff_id,
     ignoreId || 0,
     values.ends_at,
@@ -2540,7 +2554,7 @@ function checkOverlap(values, ignoreId, force) {
   );
   must(
     !clash,
-    `This person already has “${clash?.title}” at that time. Choose another time or confirm the double booking.`,
+    `This person already has “${title(clash)}” at that time. Choose another time or confirm the double booking.`,
     409,
     { overlap: true },
   );
@@ -2556,7 +2570,7 @@ function checkOverlap(values, ignoreId, force) {
 }
 const calendarRoles = ["admin", "admissions", "academic", "instructor"];
 write("/api/appointments", calendarRoles, (req) => {
-  const values = appointmentFields(req.body);
+  const values = appointmentFields(req.user, req.body);
   const repeat = integer(req.body.repeat || 1, "Weekly repeats", 1, 26);
   const ids = [];
   for (let i = 0; i < repeat; i++) {
@@ -2566,7 +2580,7 @@ write("/api/appointments", calendarRoles, (req) => {
       starts_at: new Date(Date.parse(values.starts_at) + shift).toISOString(),
       ends_at: new Date(Date.parse(values.ends_at) + shift).toISOString(),
     };
-    checkOverlap(v, 0, req.body.allow_overlap);
+    checkOverlap(req.user, v, 0, req.body.allow_overlap);
     ids.push(insert("appointments", { ...v, created_at: now() }));
   }
   audit(
@@ -2581,9 +2595,9 @@ write(
   "/api/appointments/:id",
   calendarRoles,
   (req) => {
-    const a = found("appointments", req.params.id, "Appointment");
+    const a = appointmentAccess(req.user, req.params.id);
+    const values = appointmentFields(req.user, req.body, a);
     remember("appointments", a.id, req.user.id, "Appointment edited");
-    const values = appointmentFields(req.body, a);
     if (
       values.starts_at !== a.starts_at ||
       values.ends_at !== a.ends_at ||
@@ -2592,7 +2606,7 @@ write(
       values.location !== a.location ||
       (values.status !== "Cancelled" && a.status === "Cancelled")
     )
-      checkOverlap(values, a.id, req.body.allow_overlap);
+      checkOverlap(req.user, values, a.id, req.body.allow_overlap);
     run(
       "UPDATE appointments SET kind=?,title=?,contact_id=?,staff_id=?,package_id=?,starts_at=?,ends_at=?,location=?,notes=?,meeting_url=?,status=? WHERE id=?",
       ...Object.values(values),
@@ -2614,7 +2628,7 @@ write(
 );
 /** The client is in the waiting room (shown on the reception screen). */
 write("/api/appointments/:id/checkin", calendarRoles, (req) => {
-  const a = found("appointments", req.params.id, "Appointment");
+  const a = appointmentAccess(req.user, req.params.id);
   const arrived = req.body.arrived !== false;
   run(
     "UPDATE appointments SET checked_in_at=? WHERE id=?",
@@ -2630,7 +2644,7 @@ write("/api/appointments/:id/checkin", calendarRoles, (req) => {
   return { ok: true };
 });
 del("/api/appointments/:id", calendarRoles, (req) => {
-  const a = found("appointments", req.params.id, "Appointment");
+  const a = appointmentAccess(req.user, req.params.id);
   drop("DELETE FROM session_notes WHERE appointment_id=?", a.id);
   run("DELETE FROM reminders WHERE kind='appointment' AND ref_id=?", a.id);
   drop("DELETE FROM appointments WHERE id=?", a.id);
@@ -3623,7 +3637,7 @@ write(
     must(["appointment", "payment"].includes(kind), "Invalid reminder.");
     const row =
       kind === "appointment"
-        ? found("appointments", req.body.ref_id, "Appointment")
+        ? appointmentAccess(req.user, req.body.ref_id)
         : found("charges", req.body.ref_id, "Charge");
     const id = insert("reminders", {
       kind,
@@ -3795,7 +3809,7 @@ write("/api/contacts/:id/intake", psyRoles, (req) => {
   return { ok: true };
 });
 write("/api/appointments/:id/note", psyRoles, (req) => {
-  const a = found("appointments", req.params.id, "Appointment");
+  const a = appointmentAccess(req.user, req.params.id);
   const prev = one("SELECT * FROM session_notes WHERE appointment_id=?", a.id);
   must(
     !prev || prev.user_id === req.user.id,
@@ -4167,6 +4181,14 @@ app.post("/api/whatsapp/send", async (req, res, next) => {
   try {
     allow(req, ["admin", "admissions", "academic", "instructor", "finance"]);
     const c = contactAccess(req.user, req.body.contact_id);
+    if (req.body.kind === "appointment") {
+      const a = appointmentAccess(req.user, req.body.ref_id);
+      must(
+        a.contact_id === c.id,
+        "This appointment belongs to another contact.",
+        403,
+      );
+    }
     must(
       c.consent,
       "Communication consent is required before sending a message.",
