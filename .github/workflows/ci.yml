@@ -37,3 +37,19 @@ jobs:
       - name: Audit dependencies
         run: npm audit --audit-level=high
         timeout-minutes: 2
+
+      # PR-only, fixture-only review evidence; never deploy or commit the captures.
+      - name: Capture synthetic desktop and Arabic mobile previews
+        if: github.event_name == 'pull_request'
+        run: node scripts/capture-previews.mjs
+        timeout-minutes: 3
+      - name: Upload synthetic preview PNGs
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crm-synthetic-previews-${{ github.sha }}
+          path: |
+            test-results/synthetic-previews/preview-desktop.png
+            test-results/synthetic-previews/preview-arabic-mobile.png
+          if-no-files-found: error
+          retention-days: 7

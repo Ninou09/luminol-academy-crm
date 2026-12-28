@@ -1,0 +1,248 @@
+// Real browser previews from a freshly seeded local-only CRM. No new dependencies.
+import assert from "node:assert/strict";
+import { spawn, execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const checkOnly = process.argv.includes("--fixture-check");
+assert(existsSync("dist/index.html"), "Build CRM first");
+const output = "test-results/synthetic-previews";
+if (!checkOnly)
+  assert(!existsSync(output), "Remove stale capture output first");
+const temp = await mkdtemp(join(tmpdir(), "crm-synthetic-preview-"));
+const env = { PATH: process.env.PATH, HOME: temp, TMPDIR: temp };
+const email = "admin@luminol.demo";
+const password = `${randomBytes(24).toString("hex")}!aA9`;
+const children = [];
+let socket;
+
+function start(command, args, extraEnv = {}) {
+  const child = spawn(command, args, {
+    env: { ...env, ...extraEnv },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  children.push(child);
+  child.log = "";
+  for (const stream of [child.stdout, child.stderr])
+    stream.on("data", (chunk) => {
+      child.log += chunk;
+    });
+  child.on("error", (error) => {
+    child.failure = error;
+  });
+  return child;
+}
+async function waitFor(fn, description, child) {
+  for (let count = 0; count < 120; count++) {
+    if (child?.failure || (child && child.exitCode !== null))
+      throw new Error(`${description}: process exited`);
+    const result = await fn();
+    if (result) return result;
+    await sleep(250);
+  }
+  throw new Error(`Timed out: ${description}`);
+}
+let id = 0;
+const pending = new Map();
+function cdp(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const key = ++id;
+    const timeout = setTimeout(() => {
+      pending.delete(key);
+      reject(new Error(`CDP timeout: ${method}`));
+    }, 15000);
+    pending.set(key, (message) => {
+      clearTimeout(timeout);
+      if (message.error) reject(new Error(`CDP error: ${method}`));
+      else resolve(message.result);
+    });
+    socket.send(JSON.stringify({ id: key, method, params }));
+  });
+}
+async function evaluate(expression) {
+  const result = await cdp("Runtime.evaluate", {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  });
+  // Navigation can temporarily destroy an execution context; retry readiness checks.
+  if (result.exceptionDetails) return null;
+  return result.result.value;
+}
+async function dashboardReady(base, lang) {
+  try {
+    return await evaluate(
+      `location.origin === ${JSON.stringify(base)} && document.documentElement.lang === ${JSON.stringify(lang)} && !!document.querySelector('.main-shell .page-heading') && !!document.querySelector('.nav-item.active')`,
+    );
+  } catch {
+    return false;
+  }
+}
+async function capture(file, lang, width, height, mobile, base) {
+  await cdp("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile,
+  });
+  await cdp("Emulation.setTouchEmulationEnabled", { enabled: mobile });
+  assert(
+    await evaluate(
+      `localStorage.setItem('luminol-language', ${JSON.stringify(lang)}); true`,
+    ),
+  );
+  await cdp("Page.navigate", { url: base });
+  await waitFor(
+    () => dashboardReady(base, lang),
+    "ready authenticated dashboard",
+  );
+  assert(
+    await evaluate(
+      `(async () => { await document.fonts.ready; await Promise.all([...document.images].map(img => img.decode().catch(() => {}))); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); return true; })()`,
+    ),
+  );
+  const rendered = await evaluate(
+    `({ width: innerWidth, height: innerHeight, dir: document.documentElement.dir, title: document.querySelector('.page-heading')?.textContent, fixture: !!document.querySelector('.user-block') })`,
+  );
+  assert.equal(rendered.width, width);
+  assert.equal(rendered.height, height);
+  assert.equal(rendered.dir, lang === "ar" ? "rtl" : "ltr");
+  assert(rendered.title && rendered.fixture, "Dashboard UI missing");
+  const { data } = await cdp("Page.captureScreenshot", {
+    format: "png",
+    fromSurface: true,
+    captureBeyondViewport: false,
+  });
+  const image = Buffer.from(data, "base64");
+  assert.equal(image.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(image.readUInt32BE(16), width);
+  assert.equal(image.readUInt32BE(20), height);
+  await writeFile(join(output, file), image);
+  console.log(
+    `SYNTHETIC fixture: ${file}, ${width}x${height}, ${lang}/${rendered.dir}`,
+  );
+}
+
+try {
+  if (!checkOnly)
+    console.log(
+      execFileSync("google-chrome", ["--version"], {
+        env,
+        encoding: "utf8",
+      }).trim(),
+    );
+  // Whitelist the environment: no inherited tokens or provider keys.
+  const server = start(process.execPath, ["server/index.mjs"], {
+    PORT: "0",
+    CRM_DB: join(temp, "fresh-fixture.sqlite"),
+    SEED_SAMPLE_DATA: "1",
+    ADMIN_PASSWORD: password,
+    MAIL_DRY_RUN: "1",
+  });
+  const base = await waitFor(
+    () => server.log.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0],
+    "loopback fixture startup",
+    server,
+  );
+  const login = await fetch(`${base}/api/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  assert.equal(login.status, 200, "Fixture login failed");
+  const cookie = login.headers.get("set-cookie")?.split(";")[0];
+  assert(cookie?.startsWith("luminol_session="), "Fixture session missing");
+  const stateResponse = await fetch(`${base}/api/state`, {
+    headers: { Cookie: cookie },
+  });
+  assert.equal(stateResponse.status, 200);
+  const state = await stateResponse.json();
+  assert.equal(state.user.email, email);
+  assert(
+    state.contacts.length > 0 &&
+      state.contacts.every((record) => record.email.endsWith("@example.test")),
+    "Only reserved-domain synthetic records may render",
+  );
+  console.log(
+    `Fixture verified: ${state.contacts.length} synthetic contacts; no provider credentials inherited`,
+  );
+  if (!checkOnly) {
+    // Fresh profile, no account, browser debugging bound to loopback. Off-origin network disabled.
+    const chrome = start("google-chrome", [
+      "--headless",
+      "--disable-background-networking",
+      "--disable-sync",
+      "--disable-extensions",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--proxy-server=http://127.0.0.1:9",
+      "--remote-debugging-address=127.0.0.1",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${join(temp, "chrome-profile")}`,
+      "about:blank",
+    ]);
+    const port = await waitFor(
+      async () => {
+        const portFile = join(temp, "chrome-profile", "DevToolsActivePort");
+        if (!existsSync(portFile)) return null;
+        return (await readFile(portFile, "utf8")).split("\n")[0];
+      },
+      "Chrome debugging endpoint",
+      chrome,
+    );
+    assert(/^\d+$/.test(port));
+    const tabs = await (
+      await fetch(`http://127.0.0.1:${port}/json/list`)
+    ).json();
+    const tab = tabs.find(
+      (item) => item.type === "page" && item.url === "about:blank",
+    );
+    assert(
+      tab && new URL(tab.webSocketDebuggerUrl).hostname === "127.0.0.1",
+      "Expected isolated loopback browser tab",
+    );
+    socket = new WebSocket(tab.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener("open", resolve, { once: true });
+      socket.addEventListener("error", reject, { once: true });
+    });
+    socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data);
+      if (pending.has(message.id)) {
+        const done = pending.get(message.id);
+        pending.delete(message.id);
+        done(message);
+      }
+    });
+    await cdp("Page.enable");
+    await cdp("Network.enable");
+    const result = await cdp("Network.setCookie", {
+      name: "luminol_session",
+      value: cookie.slice("luminol_session=".length),
+      url: base,
+      path: "/",
+      httpOnly: true,
+    });
+    assert.equal(result.success, true);
+    await cdp("Page.navigate", { url: base });
+    await waitFor(() => dashboardReady(base, "fr"), "dashboard first render");
+    await mkdir(output, { recursive: true });
+    await capture("preview-desktop.png", "en", 1425, 990, false, base);
+    await capture("preview-arabic-mobile.png", "ar", 375, 812, true, base);
+  }
+} finally {
+  if (socket) socket.close();
+  for (const child of children.reverse()) {
+    if (child.exitCode === null && !child.failure) {
+      const exited = new Promise((resolve) => child.once("exit", resolve));
+      child.kill("SIGTERM");
+      await Promise.race([exited, sleep(3000)]);
+      if (child.exitCode === null) child.kill("SIGKILL");
+    }
+  }
+  await rm(temp, { recursive: true, force: true });
+}
