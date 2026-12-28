@@ -45,6 +45,35 @@ export function n8nConnection() {
     ).value,
   };
 }
+// Read-only local review workload. Only pending inquiries count, independently
+// from delivery or transport state. Existing task writes store canonical UTC
+// instants; unexpected historical timestamps are a reconciliation case.
+export function inquiryReviewQueue(checkedAt) {
+  if (
+    typeof checkedAt !== "string" ||
+    !Number.isFinite(Date.parse(checkedAt)) ||
+    new Date(checkedAt).toISOString() !== checkedAt
+  )
+    throw new Error("Invalid inquiry review snapshot time.");
+  return one(
+    `WITH queue AS (
+       SELECT CASE
+         WHEN t.id IS NULL OR t.status IS NOT 'Open' OR t.due_at IS NULL
+           OR strftime('%Y-%m-%dT%H:%M:%fZ',t.due_at) IS NOT t.due_at THEN 'reconcile'
+         WHEN t.due_at <= ? THEN 'due'
+         ELSE 'scheduled'
+       END AS bucket
+       FROM incoming_inquiries i LEFT JOIN tasks t ON t.id=i.task_id
+       WHERE i.status='Pending'
+     )
+     SELECT COUNT(*) AS pending,
+       COUNT(CASE WHEN bucket='due' THEN 1 END) AS due,
+       COUNT(CASE WHEN bucket='scheduled' THEN 1 END) AS scheduled,
+       COUNT(CASE WHEN bucket='reconcile' THEN 1 END) AS needsReconciliation
+     FROM queue`,
+    checkedAt,
+  );
+}
 function authenticate(req) {
   const expected = process.env.N8N_INTAKE_TOKEN || "";
   requireValue(

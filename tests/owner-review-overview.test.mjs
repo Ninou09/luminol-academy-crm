@@ -20,6 +20,7 @@ test("owner reconciliation overview renders local counts and honest evidence bou
     "/src/student-registrations.tsx",
   );
   const { LocalPaymentReviewDetails, OwnerPaymentReviewGuidance } = await vite.ssrLoadModule("/src/payment-review-details.tsx");
+  const { InquiryReviewQueueStatus } = await vite.ssrLoadModule("/src/admin-tools.tsx");
   const { AppContext } = await vite.ssrLoadModule("/src/context.tsx");
   const { arabic } = await vite.ssrLoadModule("/src/i18n.ts");
   const { french } = await vite.ssrLoadModule("/src/french.ts");
@@ -131,6 +132,26 @@ test("owner reconciliation overview renders local counts and honest evidence bou
       missing.split("<strong>" + unavailable + "</strong>").length - 1,
       9,
     );
+  }
+  const checkedAt = "2026-12-28T13:00:00.000Z";
+  function queueStatus(locale, admin = true, queue = { pending: 8, due: 3, scheduled: 4, needsReconciliation: 1 }, at = checkedAt) {
+    const dictionary = locale === "ar" ? arabic : locale === "fr" ? french : {};
+    return renderToStaticMarkup(createElement(AppContext.Provider, {
+      value: { t: (key) => dictionary[key] || key, data: { permissions: { admin } }, date: () => "28 Dec 2026", time: () => "13:00" },
+    }, createElement(InquiryReviewQueueStatus, { queue, checkedAt: at })));
+  }
+  for (const [locale, title, due, scheduled, reconcile, checked, unavailable] of [
+    ["en", "CRM inquiry review queue", "Review task due now or overdue", "Review task scheduled for later", "Missing, closed or invalid review task", "Snapshot checked at", "Unavailable"],
+    ["fr", "Demandes CRM à examiner", "Tâche de revue à échéance ou en retard", "Tâche de revue planifiée ultérieurement", "Tâche de revue manquante, close ou non valide", "État vérifié le", "Indisponible"],
+    ["ar", "طلبات نظام الإدارة بانتظار المراجعة", "مهمة مراجعة حان موعدها أو متأخرة", "مهمة مراجعة مجدولة لوقت لاحق", "مهمة مراجعة مفقودة أو مغلقة أو غير صالحة", "وقت التحقق من الحالة", "غير متاح"],
+  ]) {
+    const html = queueStatus(locale);
+    for (const text of [title, due, scheduled, reconcile, checked, "13:00", "<bdi>8</bdi>", "<bdi>3</bdi>", "<bdi>4</bdi>", "<bdi>1</bdi>"])
+      assert.ok(html.includes(text), locale + ": " + text);
+    assert.equal(queueStatus(locale, false), "");
+    const missing = queueStatus(locale, true, null, "");
+    assert.equal(missing.split("<strong>" + unavailable + "</strong>").length - 1, 4);
+    assert.ok(!missing.includes("<bdi>0</bdi>"));
   }
   const record = {
     learner_id: "c" + "a".repeat(24),

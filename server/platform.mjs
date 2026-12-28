@@ -1,4 +1,5 @@
 import { protectRegistryOwner } from "./portal-registration-registry.mjs";
+import { inquiryReviewQueue } from "./n8n-intake.mjs";
 import {
   scopedNotifications,
   scopedMentionRecipients,
@@ -2410,8 +2411,10 @@ export function installPlatform(app, h) {
         /* hosted copy */
       }
       const count = (t) => one(`SELECT COUNT(*) n FROM ${t}`).n;
+      const checkedAt = now();
       res.json({
-        time: now(),
+        time: checkedAt,
+        inquiryReviewQueue: inquiryReviewQueue(checkedAt),
         node: process.version,
         hosted: isHosted,
         databaseBytes: size,

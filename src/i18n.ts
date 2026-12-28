@@ -1,4 +1,10 @@
 export const arabic: Record<string, string> = {
+  "CRM inquiry review queue": "طلبات نظام الإدارة بانتظار المراجعة",
+  "These are local inquiries awaiting review, not delivery attempts or failed access decisions. Check Admissions to reconcile the records.": "هذه طلبات محلية بانتظار المراجعة وليست محاولات إرسال أو قرارات وصول فاشلة. راجع قسم التسجيلات لتسوية السجلات.",
+  "Review task due now or overdue": "مهمة مراجعة حان موعدها أو متأخرة",
+  "Review task scheduled for later": "مهمة مراجعة مجدولة لوقت لاحق",
+  "Missing, closed or invalid review task": "مهمة مراجعة مفقودة أو مغلقة أو غير صالحة",
+  "Snapshot checked at": "وقت التحقق من الحالة",
   "Local accounting references only": "مراجع محاسبية محلية فقط",
   "Local charge": "المستحق المحلي",
   "Local enrollment": "التسجيل المحلي",

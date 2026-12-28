@@ -1,5 +1,11 @@
 /** French interface (Algeria). Keys are the English source texts. */
 export const french: Record<string, string> = {
+  "CRM inquiry review queue": "Demandes CRM à examiner",
+  "These are local inquiries awaiting review, not delivery attempts or failed access decisions. Check Admissions to reconcile the records.": "Il s’agit de demandes locales à examiner, et non de tentatives de livraison ou d’échecs de décisions d’accès. Consultez les admissions pour rapprocher les dossiers.",
+  "Review task due now or overdue": "Tâche de revue à échéance ou en retard",
+  "Review task scheduled for later": "Tâche de revue planifiée ultérieurement",
+  "Missing, closed or invalid review task": "Tâche de revue manquante, close ou non valide",
+  "Snapshot checked at": "État vérifié le",
   "Local accounting references only": "Références comptables locales uniquement",
   "Local charge": "Charge locale",
   "Local enrollment": "Inscription locale",
