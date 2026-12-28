@@ -380,5 +380,39 @@ test(
     await write(`/api/placement/${pb}`, {}, b.cookie, "DELETE");
     await write(`/api/placement/${pd}`, {}, admin, "DELETE");
     assert.deepEqual((await state(admin)).placements, []);
+
+    // Contact-scoped notifications follow the same roster boundary. Existing
+    // valid notifications must also disappear from a former recipient's view
+    // when the assigned cohort changes.
+    const assignedPreview = "Synthetic assigned-contact review";
+    const sharedPreview = "Synthetic shared-contact review";
+    assert.equal(
+      (await write("/api/comments", {
+        contact_id: another,
+        body: assignedPreview,
+        mentions: [a.id, b.id],
+      })).mentioned,
+      1,
+    );
+    const hasPreview = (snapshot, text) =>
+      snapshot.notifications.some((row) => row.kind === "mention" && row.text.includes(text));
+    assert.equal(hasPreview(await state(a.cookie), assignedPreview), false);
+    assert.equal(hasPreview(await state(b.cookie), assignedPreview), true);
+    assert.equal(
+      (await write("/api/comments", {
+        contact_id: shared,
+        body: sharedPreview,
+        mentions: [a.id, b.id],
+      })).mentioned,
+      2,
+    );
+    assert.equal(hasPreview(await state(a.cookie), sharedPreview), true);
+    assert.equal(hasPreview(await state(b.cookie), sharedPreview), true);
+    await write(`/api/cohorts/${cb}`, { instructor_id: a.id }, admin, "PATCH");
+    const former = await state(b.cookie);
+    assert.equal(former.contacts.some((row) => row.id === another), false);
+    assert.equal(hasPreview(former, assignedPreview), false);
+    assert.equal(hasPreview(former, sharedPreview), false);
+    assert.equal(hasPreview(await state(a.cookie), sharedPreview), true);
   },
 );
