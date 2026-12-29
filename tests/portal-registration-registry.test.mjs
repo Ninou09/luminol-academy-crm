@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, rm, readdir, readFile } from "node:fs/promises";
+import { mkdtemp, rm, readdir, readFile, writeFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -82,6 +82,7 @@ async function start(t, configured = true, options = {}) {
       cookie,
       bearer,
       originHeader,
+      binary = false,
     } = {},
   ) {
     const res = await fetch(origin + path, {
@@ -101,7 +102,14 @@ async function start(t, configured = true, options = {}) {
       redirect: "error",
       signal: AbortSignal.timeout(5000),
     });
-    return { status: res.status, data: await res.json(), headers: res.headers };
+    return {
+      status: res.status,
+      data:
+        binary && res.ok
+          ? Buffer.from(await res.arrayBuffer())
+          : await res.json(),
+      headers: res.headers,
+    };
   }
   async function login(email) {
     const res = await request("/api/login", { body: { email, password } });
@@ -629,8 +637,19 @@ test(
     assert.deepEqual(paymentHandoff.data, { selection });
     assert.equal((await paymentReview(b)).status, 404);
     assert.equal((await paymentReview(a, otherAdmin)).status, 403);
-    assert.equal((await request(`${ownerRoute}/${a}/payment-review`)).status, 401);
-    assert.equal((await request(`${ownerRoute}/${a}/payment-review?contact_id=${firstContact.id}`, { cookie: owner })).status, 400);
+    assert.equal(
+      (await request(`${ownerRoute}/${a}/payment-review`)).status,
+      401,
+    );
+    assert.equal(
+      (
+        await request(
+          `${ownerRoute}/${a}/payment-review?contact_id=${firstContact.id}`,
+          { cookie: owner },
+        )
+      ).status,
+      400,
+    );
     assert.deepEqual((await confirm(a, selection)).data, linked.data);
     assert.equal(
       (await confirm(a, otherSelection)).status,
@@ -736,7 +755,9 @@ test(
     );
     assert.equal((await confirm(b, replacementRef)).status, 200);
     assert.equal((await paymentReview(a)).status, 404);
-    assert.deepEqual((await paymentReview(b)).data, { selection: replacementRef });
+    assert.deepEqual((await paymentReview(b)).data, {
+      selection: replacementRef,
+    });
     assert.equal(
       (await records()).find((x) => x.learner_id === a).association.contact_id,
       null,
@@ -911,3 +932,123 @@ test("migration 021 is additive to an existing registration and CRM contact, and
     db.close();
   }
 });
+
+test(
+  "owner backup restores operational identities without resurrecting copied sessions",
+  { timeout: 30000 },
+  async (t) => {
+    const folder = await mkdtemp(join(tmpdir(), "crm-backup-restore-"));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    const live = await start(t, true, {
+      database: join(folder, "source.sqlite"),
+    });
+    const a = learner("x"),
+      b = learner("y");
+    const ownerRequest = (path, body) =>
+      live.request(path, { cookie: live.owner, body });
+    for (const id of [a, b]) {
+      assert.equal(
+        (await live.request(route, { body: event(id), bearer: live.token }))
+          .status,
+        200,
+      );
+    }
+    assert.equal(
+      (await ownerRequest(`${ownerRoute}/${a}/review`, {})).status,
+      200,
+    );
+    assert.equal(
+      (await live.request(route, { body: event(b, true), bearer: live.token }))
+        .status,
+      200,
+    );
+    const c = await ownerRequest("/api/contacts", {
+      name: "Synthetic restore contact",
+      email: "restore-contact@example.test",
+    });
+    assert.equal(c.status, 200);
+    const sourceState = (await ownerRequest("/api/state")).data;
+    const contact = sourceState.contacts.find((x) => x.id === c.data.id);
+    const selection = await ownerRequest(
+      `${ownerRoute}/${a}/prepare-association`,
+      { contact_id: contact.id, contact_created_at: contact.created_at },
+    );
+    assert.equal(selection.status, 200);
+    const linked = await ownerRequest(`${ownerRoute}/${a}/associate`, {
+      contact_id: selection.data.selection.contact_id,
+      contact_reference: selection.data.selection.contact_reference,
+      confirm: true,
+    });
+    assert.equal(linked.status, 200);
+    const expected = (await ownerRequest(ownerRoute)).data;
+    const exported = await live.request("/api/admin/backup", {
+      cookie: live.owner,
+      binary: true,
+    });
+    assert.equal(exported.status, 200);
+    assert.equal(exported.headers.get("cache-control"), "no-store");
+    assert.match(exported.headers.get("content-disposition"), /attachment/);
+    const backupPath = join(folder, "restored.sqlite");
+    await writeFile(backupPath, exported.data);
+    const copy = new DatabaseSync(backupPath);
+    try {
+      assert.equal(
+        copy.prepare("PRAGMA integrity_check").get().integrity_check,
+        "ok",
+      );
+      assert.deepEqual(copy.prepare("PRAGMA foreign_key_check").all(), []);
+      assert.equal(
+        copy.prepare("SELECT COUNT(*) AS n FROM auth_sessions").get().n,
+        0,
+        "backups must not revive previously issued sessions",
+      );
+    } finally {
+      copy.close();
+    }
+    assert.equal(
+      (await ownerRequest("/api/state")).status,
+      200,
+      "export must not log out the live account",
+    );
+    const restored = await start(t, true, {
+      database: backupPath,
+      password: live.password,
+    });
+    assert.equal(
+      (await restored.request("/api/state", { cookie: live.owner })).status,
+      401,
+    );
+    assert.deepEqual(
+      (await restored.request(ownerRoute, { cookie: restored.owner })).data,
+      expected,
+    );
+    const restoredState = (
+      await restored.request("/api/state", { cookie: restored.owner })
+    ).data;
+    assert.ok(
+      restoredState.contacts.some(
+        (x) => x.id === contact.id && x.email === contact.email,
+      ),
+    );
+    assert.equal(
+      (
+        await restored.request(route, {
+          body: event(b),
+          bearer: restored.token,
+        })
+      ).data.status,
+      "DELETED",
+    );
+    assert.equal(
+      (
+        await restored.request(route, {
+          body: event(a),
+          bearer: restored.token,
+        })
+      ).data.replayed,
+      true,
+    );
+    await restored.stop();
+    await live.stop();
+  },
+);
