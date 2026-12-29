@@ -7531,7 +7531,8 @@ html[data-theme="dark"] .welcome-banner img {
     white-space: nowrap;
   }
   .topbar-actions {
-    flex: 0 1 auto;
+    /* Keep controls at their intrinsic width; only the page title may shrink. */
+    flex: 0 0 auto;
     min-width: 0;
     gap: 2px;
   }

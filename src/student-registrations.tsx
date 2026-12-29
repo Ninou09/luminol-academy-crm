@@ -444,7 +444,12 @@ export function StudentRegistrations() {
                 )}
               </p>
             ) : (
-              <div className="table-wrap">
+              <div
+                className="table-scroll"
+                role="region"
+                aria-label={t("Student registrations")}
+                tabIndex={0}
+              >
                 <table>
                   <thead>
                     <tr>

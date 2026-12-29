@@ -17,6 +17,7 @@ const temp = await mkdtemp(join(tmpdir(), "crm-synthetic-preview-"));
 const env = { PATH: process.env.PATH, HOME: temp, TMPDIR: temp };
 const email = "admin@luminol.demo";
 const password = `${randomBytes(24).toString("hex")}!aA9`;
+const registrationToken = randomBytes(32).toString("hex");
 const children = [];
 let socket;
 
@@ -112,7 +113,10 @@ async function capture(file, lang, width, height, mobile, base) {
   assert.equal(rendered.height, height);
   assert.equal(rendered.dir, lang === "ar" ? "rtl" : "ltr");
   assert(rendered.title && rendered.fixture, "Dashboard UI missing");
-  assert(await evaluate("!document.querySelector('[data-dialog]')"), "Unexpected dialog covers dashboard");
+  assert(
+    await evaluate("!document.querySelector('[data-dialog]')"),
+    "Unexpected dialog covers dashboard",
+  );
   const { data } = await cdp("Page.captureScreenshot", {
     format: "png",
     fromSurface: true,
@@ -143,6 +147,8 @@ try {
     SEED_SAMPLE_DATA: "1",
     ADMIN_PASSWORD: password,
     MAIL_DRY_RUN: "1",
+    CRM_OWNER_USER_ID: "1",
+    PORTAL_REGISTRATION_TOKEN: registrationToken,
   });
   const base = await waitFor(
     () => server.log.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0],
@@ -163,6 +169,7 @@ try {
   assert.equal(stateResponse.status, 200);
   const state = await stateResponse.json();
   assert.equal(state.user.email, email);
+  assert.equal(state.permissions.ownerRegistry, true);
   assert(
     state.contacts.length > 0 &&
       state.contacts.every((record) => record.email.endsWith("@example.test")),
@@ -172,6 +179,30 @@ try {
     `Fixture verified: ${state.contacts.length} synthetic contacts; no provider credentials inherited`,
   );
   if (!checkOnly) {
+    const learner = "c" + "a".repeat(24);
+    const registration = await fetch(
+      `${base}/api/integrations/portal/registrations`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${registrationToken}`,
+        },
+        body: JSON.stringify({
+          contract_version: 1,
+          external_id: `website:registration:${learner}`,
+          learner_id: learner,
+          event: "VERIFIED_STUDENT_REGISTERED",
+          verified_at: "2026-12-27T12:30:00.000Z",
+          scope: "ACCOUNT_ADMINISTRATION_ONLY",
+        }),
+      },
+    );
+    assert.equal(
+      registration.status,
+      200,
+      "Synthetic registration fixture failed",
+    );
     // Fresh profile, no account, browser debugging bound to loopback. Off-origin network disabled.
     const chrome = start("google-chrome", [
       "--headless",
@@ -233,14 +264,142 @@ try {
     await waitFor(() => dashboardReady(base, "fr"), "dashboard first render");
     // Dismiss the actual first-run tour through its normal UI so the captures
     // document the dashboard rather than its blurred background.
-    assert(await evaluate(`(() => { const close = document.querySelector('[data-dialog] .dialog-heading button'); if (!close) return false; close.click(); return true; })()`));
+    assert(
+      await evaluate(
+        `(() => { const close = document.querySelector('[data-dialog] .dialog-heading button'); if (!close) return false; close.click(); return true; })()`,
+      ),
+    );
     await waitFor(async () => {
-      const checked = await fetch(`${base}/api/state`, { headers: { Cookie: cookie } });
+      const checked = await fetch(`${base}/api/state`, {
+        headers: { Cookie: cookie },
+      });
       return checked.ok && (await checked.json()).tourDone === true;
     }, "synthetic tour completion");
     await mkdir(output, { recursive: true });
     await capture("preview-desktop.png", "en", 1425, 990, false, base);
     await capture("preview-arabic-mobile.png", "ar", 375, 812, true, base);
+
+    // Long RTL page titles must yield to the fixed navigation controls on
+    // the narrowest supported phone; only the table may scroll horizontally.
+    await cdp("Emulation.setDeviceMetricsOverride", {
+      width: 320,
+      height: 812,
+      deviceScaleFactor: 1,
+      mobile: true,
+    });
+    assert(
+      await evaluate(`(() => {
+      const menu = document.querySelector('.mobile-menu');
+      if (!menu) return false;
+      menu.click();
+      return true;
+    })()`),
+    );
+    await waitFor(
+      () => evaluate("!!document.querySelector('.sidebar.is-open')"),
+      "open mobile navigation",
+    );
+    assert(
+      await evaluate(`(() => {
+      const clients = [...document.querySelectorAll('.sidebar nav .nav-item')]
+        .find(button => button.textContent.includes('العملاء والطلاب'));
+      if (!clients) return false;
+      clients.click();
+      return true;
+    })()`),
+    );
+    await waitFor(
+      () =>
+        evaluate(
+          `!!document.querySelector('.sidebar nav .nav-item[aria-current="page"]')?.textContent.includes('العملاء والطلاب') && !!document.querySelector('main .table-scroll')`,
+        ),
+      "Arabic clients page",
+    );
+    await evaluate(
+      `(async () => { await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); return true; })()`,
+    );
+    const narrow = await evaluate(`(() => {
+      const root = document.documentElement;
+      const controls = [...document.querySelectorAll('.topbar .mobile-menu, .topbar-actions button')]
+        .filter(button => button.getClientRects().length > 0);
+      return {
+        viewport: root.clientWidth,
+        scrollWidth: root.scrollWidth,
+        withinViewport: controls.every(button => {
+          const box = button.getBoundingClientRect();
+          return box.left >= -1 && box.right <= root.clientWidth + 1;
+        }),
+        controls: controls.length,
+      };
+    })()`);
+    assert.equal(narrow.viewport, 320);
+    assert.equal(
+      narrow.scrollWidth,
+      narrow.viewport,
+      "RTL client page must not scroll horizontally",
+    );
+    assert(
+      narrow.controls >= 6 && narrow.withinViewport,
+      "Mobile topbar controls must remain on screen",
+    );
+    const narrowCapture = await cdp("Page.captureScreenshot", {
+      format: "png",
+      fromSurface: true,
+      captureBeyondViewport: false,
+    });
+    const narrowImage = Buffer.from(narrowCapture.data, "base64");
+    assert.equal(narrowImage.readUInt32BE(16), 320);
+    assert.equal(narrowImage.readUInt32BE(20), 812);
+    await writeFile(
+      join(output, "preview-arabic-clients-320.png"),
+      narrowImage,
+    );
+    console.log(
+      "SYNTHETIC fixture: RTL clients page 320px, all header controls visible",
+    );
+    await evaluate("document.querySelector('.mobile-menu').click(); true");
+    await waitFor(
+      () => evaluate("!!document.querySelector('.sidebar.is-open')"),
+      "open registry navigation",
+    );
+    assert(
+      await evaluate(`(() => {
+      const entry = [...document.querySelectorAll('.sidebar nav .nav-item')]
+        .find(button => button.textContent.includes('تسجيلات الطلبة'));
+      if (!entry) return false;
+      entry.click();
+      return true;
+    })()`),
+    );
+    await waitFor(
+      () =>
+        evaluate(
+          "!!document.querySelector('main [role=region].table-scroll tbody tr')",
+        ),
+      "synthetic registry row",
+    );
+    const registryWidth = await evaluate(`(() => {
+      const root = document.documentElement;
+      const table = document.querySelector('main [role=region].table-scroll');
+      const rect = table.getBoundingClientRect();
+      return {viewport: root.clientWidth, document: root.scrollWidth,
+        client: table.clientWidth, scroll: table.scrollWidth, focusable: table.tabIndex === 0,
+        withinViewport: rect.left >= -1 && rect.right <= root.clientWidth + 1};
+    })()`);
+    assert.equal(
+      registryWidth.document,
+      registryWidth.viewport,
+      "Registry must not overflow the page",
+    );
+    assert(
+      registryWidth.scroll > registryWidth.client &&
+        registryWidth.focusable &&
+        registryWidth.withinViewport,
+      "Registry table must scroll within its keyboard-accessible region",
+    );
+    console.log(
+      "SYNTHETIC fixture: RTL registration table scrolls within 320px viewport",
+    );
   }
 } finally {
   if (socket) socket.close();
