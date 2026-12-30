@@ -312,7 +312,12 @@ export function DataTable({
     current = Math.min(page, pages - 1);
   return (
     <>
-      <div className="table-scroll">
+      <div
+        className="table-scroll"
+        role="region"
+        aria-label={t("Results")}
+        tabIndex={0}
+      >
         <table className="excel">
           <thead>
             <tr>

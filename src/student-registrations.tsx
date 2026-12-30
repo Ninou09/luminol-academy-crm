@@ -109,7 +109,11 @@ export function OwnerReviewOverview({
           </p>
         </div>
       </div>
-      <div className="status-grid" role="status" aria-live="polite">
+      <div
+        className="status-grid registration-count-grid"
+        role="status"
+        aria-live="polite"
+      >
         {registrationCards.map(({ title, value }) => (
           <div className="status-card" key={title}>
             <small>{t(title)}</small>

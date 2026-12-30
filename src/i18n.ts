@@ -1,26 +1,37 @@
 export const arabic: Record<string, string> = {
   "CRM inquiry review queue": "طلبات نظام الإدارة بانتظار المراجعة",
-  "These are local inquiries awaiting review, not delivery attempts or failed access decisions. Check Admissions to reconcile the records.": "هذه طلبات محلية بانتظار المراجعة وليست محاولات إرسال أو قرارات وصول فاشلة. راجع قسم التسجيلات لتسوية السجلات.",
+  "These are local inquiries awaiting review, not delivery attempts or failed access decisions. Check Admissions to reconcile the records.":
+    "هذه طلبات محلية بانتظار المراجعة وليست محاولات إرسال أو قرارات وصول فاشلة. راجع قسم التسجيلات لتسوية السجلات.",
   "Review task due now or overdue": "مهمة مراجعة حان موعدها أو متأخرة",
   "Review task scheduled for later": "مهمة مراجعة مجدولة لوقت لاحق",
-  "Missing, closed or invalid review task": "مهمة مراجعة مفقودة أو مغلقة أو غير صالحة",
+  "Missing, closed or invalid review task":
+    "مهمة مراجعة مفقودة أو مغلقة أو غير صالحة",
   "Snapshot checked at": "وقت التحقق من الحالة",
   "Local accounting references only": "مراجع محاسبية محلية فقط",
   "Local charge": "المستحق المحلي",
   "Local enrollment": "التسجيل المحلي",
   "Local cohort": "الفوج المحلي",
   "Local programme": "البرنامج المحلي",
-  "No enrollment is linked to this charge.": "لا يوجد تسجيل مرتبط بهذا المستحق.",
-  "Exact local enrollment link cannot be established.": "تعذّر تحديد رابط التسجيل المحلي بدقة.",
+  "No enrollment is linked to this charge.":
+    "لا يوجد تسجيل مرتبط بهذا المستحق.",
+  "Exact local enrollment link cannot be established.":
+    "تعذّر تحديد رابط التسجيل المحلي بدقة.",
   "Local payment record IDs": "معرّفات سجلات الدفع المحلية",
-  "No local payment rows for this charge.": "لا يوجد سجل دفع محلي لهذا المستحق.",
-  "Some local payment rows cannot be matched exactly.": "يتعذّر مطابقة بعض سجلات الدفع المحلية بدقة.",
-  "Exact local charge link cannot be established.": "تعذّر تحديد رابط المستحق المحلي بدقة.",
-  "Independently verified paid status is unavailable.": "حالة الدفع المتحقّق منها بشكل مستقل غير متاحة.",
-  "For manual follow-up, use Add note with Only me (private) to record missing, partial, disputed, or correction-needed evidence. Do not mark funds verified or grant access from these local references.": "للمتابعة اليدوية، استخدم إضافة ملاحظة واختر أنا فقط (خاص) لتسجيل الإثبات الناقص أو الجزئي أو المتنازع عليه أو الذي يحتاج إلى تصحيح. لا تؤكّد استلام الأموال ولا تمنح صلاحية الوصول اعتمادًا على هذه المراجع المحلية.",
+  "No local payment rows for this charge.":
+    "لا يوجد سجل دفع محلي لهذا المستحق.",
+  "Some local payment rows cannot be matched exactly.":
+    "يتعذّر مطابقة بعض سجلات الدفع المحلية بدقة.",
+  "Exact local charge link cannot be established.":
+    "تعذّر تحديد رابط المستحق المحلي بدقة.",
+  "Independently verified paid status is unavailable.":
+    "حالة الدفع المتحقّق منها بشكل مستقل غير متاحة.",
+  "For manual follow-up, use Add note with Only me (private) to record missing, partial, disputed, or correction-needed evidence. Do not mark funds verified or grant access from these local references.":
+    "للمتابعة اليدوية، استخدم إضافة ملاحظة واختر أنا فقط (خاص) لتسجيل الإثبات الناقص أو الجزئي أو المتنازع عليه أو الذي يحتاج إلى تصحيح. لا تؤكّد استلام الأموال ولا تمنح صلاحية الوصول اعتمادًا على هذه المراجع المحلية.",
   "Review local payments": "مراجعة المدفوعات المحلية",
-  "Unable to open the associated payment records. Refresh the registration and workspace, then try again.": "تعذّر فتح سجلات الدفع المرتبطة. حدّث سجل التسجيلات ومساحة العمل ثم أعد المحاولة.",
-  "Local CRM accounting records are not independently verified evidence of payment for this learner’s Portal access.": "السجلات المحاسبية المحلية في نظام الإدارة ليست إثباتًا مستقلًا ومتحققًا منه للدفع مقابل صلاحية دخول هذا المتعلم إلى البوابة.",
+  "Unable to open the associated payment records. Refresh the registration and workspace, then try again.":
+    "تعذّر فتح سجلات الدفع المرتبطة. حدّث سجل التسجيلات ومساحة العمل ثم أعد المحاولة.",
+  "Local CRM accounting records are not independently verified evidence of payment for this learner’s Portal access.":
+    "السجلات المحاسبية المحلية في نظام الإدارة ليست إثباتًا مستقلًا ومتحققًا منه للدفع مقابل صلاحية دخول هذا المتعلم إلى البوابة.",
   "Owner reconciliation overview": "لوحة متابعة المالك",
   "Counts cover registrations already received by CRM, excluding deleted accounts. The registry may not include all Portal accounts.":
     "تشمل الأعداد التسجيلات التي استلمها نظام الإدارة بالفعل، باستثناء الحسابات المحذوفة. قد لا يشمل السجل جميع حسابات البوابة.",
@@ -45,12 +56,14 @@ export const arabic: Record<string, string> = {
     "اختر فقط جهة الاتصال الموجودة في نظام الإدارة التي تحقّقت من هويتها بشكل مستقل. عند الشك، ألغِ العملية. الربط دائم ولا يمنح الطالب صلاحية الوصول.",
   "Select existing contact": "اختيار جهة اتصال موجودة",
   "Choose a contact": "اختر جهة اتصال",
-  "Association could not be saved. Check the selected contact and try again.": "تعذّر حفظ الربط. تحقّق من جهة الاتصال المختارة وحاول مجددًا.",
+  "Association could not be saved. Check the selected contact and try again.":
+    "تعذّر حفظ الربط. تحقّق من جهة الاتصال المختارة وحاول مجددًا.",
   "CRM contact reference": "مرجع جهة الاتصال في نظام الإدارة",
-  "Confirm only if this is the same learner. This cannot be reassigned.": "أكّد فقط إذا كان المتعلّم نفسه. لا يمكن إعادة تعيين هذا الربط.",
+  "Confirm only if this is the same learner. This cannot be reassigned.":
+    "أكّد فقط إذا كان المتعلّم نفسه. لا يمكن إعادة تعيين هذا الربط.",
   "Confirm permanent association": "تأكيد الربط الدائم",
   "Verify selected contact": "التحقق من جهة الاتصال المختارة",
-  "Associated": "تم الربط",
+  Associated: "تم الربط",
   "Associated contact removed": "حُذفت جهة الاتصال المرتبطة",
   "Student registrations": "تسجيلات الطلبة",
   "Owner-only review of verified portal registrations. Pending, reviewed and associated records do not grant student access.":
@@ -82,26 +95,30 @@ export const arabic: Record<string, string> = {
   "Learner reference": "مرجع المتعلّم",
   Registered: "تاريخ التسجيل",
   Reviewed: "تمت المراجعة",
-  "Import legacy leads? Website v2 enquiries require individual review.": "استيراد الطلبات القديمة؟ تتطلب طلبات الموقع الجديدة مراجعة كل طلب على حدة.",
+  "Import legacy leads? Website v2 enquiries require individual review.":
+    "استيراد الطلبات القديمة؟ تتطلب طلبات الموقع الجديدة مراجعة كل طلب على حدة.",
   "Website enquiry · reply only": "طلب موقع · الرد فقط",
-  "Reply consent recorded for this enquiry only. No marketing permission.": "الموافقة على الرد خاصة بهذا الطلب فقط. لا توجد موافقة على التسويق.",
+  "Reply consent recorded for this enquiry only. No marketing permission.":
+    "الموافقة على الرد خاصة بهذا الطلب فقط. لا توجد موافقة على التسويق.",
   "Preferred reply method": "وسيلة الرد المفضلة",
   "Programme identifier": "معرّف البرنامج",
   "Waitlist role": "الصفة في قائمة الانتظار",
   "Delivery preference": "طريقة التقديم المفضلة",
-  "Multiple records match. Resolve duplicates before accepting.": "توجد عدة سجلات متطابقة. عالج التكرار قبل القبول.",
+  "Multiple records match. Resolve duplicates before accepting.":
+    "توجد عدة سجلات متطابقة. عالج التكرار قبل القبول.",
   "Confirm existing matching contact": "أكّد جهة الاتصال المطابقة الحالية",
   "Select verified contact": "اختر جهة الاتصال التي تحققت منها",
-  "The submitted reply address and existing marketing consent are preserved.": "يُحفظ عنوان الرد المقدم والموافقة التسويقية الحالية.",
-  "EMAIL": "البريد الإلكتروني",
-  "PHONE": "الهاتف",
-  "WHATSAPP": "واتساب",
-  "PSYCHOLOGIST": "أخصائي نفسي",
-  "PRACTITIONER": "ممارس",
-  "IN_PERSON": "حضوري",
-  "ONLINE": "عبر الإنترنت",
-  "FLEXIBLE": "مرن",
-  "NOT_SURE": "غير متأكد",
+  "The submitted reply address and existing marketing consent are preserved.":
+    "يُحفظ عنوان الرد المقدم والموافقة التسويقية الحالية.",
+  EMAIL: "البريد الإلكتروني",
+  PHONE: "الهاتف",
+  WHATSAPP: "واتساب",
+  PSYCHOLOGIST: "أخصائي نفسي",
+  PRACTITIONER: "ممارس",
+  IN_PERSON: "حضوري",
+  ONLINE: "عبر الإنترنت",
+  FLEXIBLE: "مرن",
+  NOT_SURE: "غير متأكد",
   "Incoming from n8n": "استفسارات واردة من n8n",
   "Review the program and advisor before adding an inquiry to the pipeline.":
     "راجع البرنامج والمستشار قبل إضافة الاستفسار إلى مسار التسجيل.",
@@ -2518,4 +2535,12 @@ Object.assign(arabic, {
 Object.assign(arabic, {
   "CIB card": "بطاقة CIB",
   "Edahabia card": "البطاقة الذهبية",
+});
+
+// Website inquiry empty states (mobile and desktop).
+Object.assign(arabic, {
+  "No new leads right now. New requests from your website form appear here automatically.":
+    "لا توجد طلبات جديدة حاليًا. ستظهر الطلبات الواردة من نموذج موقعك هنا تلقائيًا.",
+  "No new leads. The website connection is not configured on this server yet.":
+    "لا توجد طلبات جديدة. لم يُضبط ربط الموقع على هذا الخادم بعد.",
 });

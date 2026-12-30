@@ -203,6 +203,55 @@ try {
       200,
       "Synthetic registration fixture failed",
     );
+    // Seed fictional cards to test narrow Settings layouts, not an external workflow.
+    for (const [path, body] of [
+      [
+        "flows",
+        {
+          name: "Mobile fixture scenario",
+          trigger: "appointment_done",
+          delay_minutes: 60,
+          conditions: {},
+          actions: [{ type: "task", title: "Synthetic only" }],
+        },
+      ],
+      [
+        "forms",
+        {
+          title: "Mobile fixture form",
+          title_ar: "استمارة اختبار",
+          service: "Language course",
+          consent_text: "Synthetic fixture",
+          fields: [
+            {
+              key: "n",
+              label: "Name",
+              type: "text",
+              required: true,
+              map: "name",
+            },
+            {
+              key: "p",
+              label: "Phone",
+              type: "phone",
+              required: true,
+              map: "phone",
+            },
+          ],
+        },
+      ],
+    ]) {
+      const created = await fetch(`${base}/api/${path}`, {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          "Content-Type": "application/json",
+          "Idempotency-Key": randomBytes(16).toString("hex"),
+        },
+        body: JSON.stringify(body),
+      });
+      assert.equal(created.status, 200, `Synthetic ${path} fixture failed`);
+    }
     // Fresh profile, no account, browser debugging bound to loopback. Off-origin network disabled.
     const chrome = start("google-chrome", [
       "--headless",
@@ -299,6 +348,37 @@ try {
       () => evaluate("!!document.querySelector('.sidebar.is-open')"),
       "open mobile navigation",
     );
+    await waitFor(
+      () =>
+        evaluate(
+          "document.activeElement?.classList.contains('sidebar-close') && document.querySelector('.sidebar')?.getAttribute('aria-modal') === 'true' && document.querySelector('.mobile-menu')?.getAttribute('aria-expanded') === 'true'",
+        ),
+      "mobile drawer focus and semantics",
+    );
+    await cdp("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await cdp("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await waitFor(
+      () =>
+        evaluate(
+          "!document.querySelector('.sidebar.is-open') && document.activeElement?.classList.contains('mobile-menu') && document.querySelector('.mobile-menu')?.getAttribute('aria-expanded') === 'false'",
+        ),
+      "Escape restores menu focus",
+    );
+    await evaluate("document.querySelector('.mobile-menu').click(); true");
+    await waitFor(
+      () => evaluate("!!document.querySelector('.sidebar.is-open')"),
+      "reopen mobile navigation",
+    );
     assert(
       await evaluate(`(() => {
       const clients = [...document.querySelectorAll('.sidebar nav .nav-item')]
@@ -341,6 +421,18 @@ try {
     assert(
       narrow.controls >= 6 && narrow.withinViewport,
       "Mobile topbar controls must remain on screen",
+    );
+    assert(
+      await evaluate(
+        "document.querySelector('main .table-scroll')?.tabIndex === 0 && document.querySelector('main .table-scroll')?.getAttribute('role') === 'region'",
+      ),
+      "Client table must be a keyboard-focusable scrolling region",
+    );
+    assert(
+      await evaluate(
+        `(() => {const title=document.querySelector('.topbar .breadcrumbs'), search=document.querySelector('.topbar .search-trigger');return getComputedStyle(title).display==='none' && search.getBoundingClientRect().width>=44 && search.getBoundingClientRect().height>=44;})()`,
+      ),
+      "320px duplicate title removed and search touch target enlarged",
     );
     const narrowCapture = await cdp("Page.captureScreenshot", {
       format: "png",
@@ -400,6 +492,143 @@ try {
     console.log(
       "SYNTHETIC fixture: RTL registration table scrolls within 320px viewport",
     );
+    assert(
+      await evaluate(
+        `(() => {const grid=document.querySelector('.registration-count-grid'); if(!grid)return false;const cards=[...grid.children].map(c=>c.getBoundingClientRect());return cards.length===5&&Math.abs(cards[0].top-cards[1].top)<2&&cards[2].top>cards[0].bottom&&cards.every(r=>r.left>=0&&r.right<=innerWidth);})()`,
+      ),
+      "Five registration counters occupy three compact mobile rows without clipping",
+    );
+    const registryCapture = await cdp("Page.captureScreenshot", {
+      format: "png",
+      fromSurface: true,
+      captureBeyondViewport: false,
+    });
+    await writeFile(
+      join(output, "preview-arabic-registrations-320.png"),
+      Buffer.from(registryCapture.data, "base64"),
+    );
+    await evaluate("document.querySelector('.mobile-menu').click(); true");
+    await waitFor(
+      () => evaluate("!!document.querySelector('.sidebar.is-open')"),
+      "open settings navigation",
+    );
+    assert(
+      await evaluate(
+        `(() => {const entry=[...document.querySelectorAll('.sidebar-scroll > .nav-item')].find(button=>button.textContent.includes('الإعدادات'));if(!entry)return false;entry.click();return true;})()`,
+      ),
+    );
+    await waitFor(
+      () => evaluate("!!document.querySelector('main [role=tablist]')"),
+      "settings tabs",
+    );
+    for (const [label, selector] of [
+      ["السيناريوهات", ".flow-list .flow-card"],
+      ["الاستمارات", ".form-cards .form-card"],
+    ]) {
+      assert(
+        await evaluate(
+          `(() => {const tab=[...document.querySelectorAll('main [role=tab]')].find(b=>b.textContent.trim()===${JSON.stringify(label)});if(!tab)return false;tab.click();return true;})()`,
+        ),
+      );
+      await waitFor(
+        () => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`),
+        "synthetic settings card",
+      );
+      assert(
+        await evaluate(
+          `(() => {const root=document.documentElement;const rect=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return root.scrollWidth===root.clientWidth&&rect.left>=-1&&rect.right<=root.clientWidth+1;})()`,
+        ),
+        `Settings cards fit 320px (${label})`,
+      );
+    }
+    for (const [width, height] of [
+      [360, 800],
+      [430, 932],
+      [768, 1024],
+      [820, 430],
+      [1024, 768],
+      [1280, 720],
+      [1920, 1080],
+    ]) {
+      await cdp("Emulation.setDeviceMetricsOverride", {
+        width,
+        height,
+        deviceScaleFactor: 1,
+        mobile: width <= 1024,
+      });
+      await waitFor(
+        () => evaluate(`innerWidth===${width}&&innerHeight===${height}`),
+        `viewport ${width}x${height}`,
+      );
+      await evaluate(
+        `(async()=>{await Promise.race([new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),new Promise(r=>setTimeout(r,350))]);return true;})()`,
+      );
+      assert(
+        await evaluate(
+          `(() => {const root=document.documentElement; const visible=[...document.querySelectorAll('.topbar button')].filter(e=>e.getClientRects().length);return root.scrollWidth===root.clientWidth&&visible.every(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=root.clientWidth+1;});})()`,
+        ),
+        `Settings/root/header fit ${width}x${height}`,
+      );
+    }
+    console.log(
+      "SYNTHETIC fixture: phone, tablet portrait/landscape, intermediate and desktop widths",
+    );
+    // The full finance action group previously overflowed at tablet and laptop widths.
+    for (const [language, paymentsLabel] of [
+      ["ar", "المدفوعات"],
+      ["en", "Payments"],
+    ]) {
+      await cdp("Emulation.setDeviceMetricsOverride", {
+        width: 1920,
+        height: 1080,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      assert(
+        await evaluate(
+          `(() => {const button=[...document.querySelectorAll('.language-picker button')].find(e=>e.getAttribute('aria-label')?.toLowerCase().includes(${JSON.stringify(language)}) || e.textContent.trim()===${JSON.stringify(language === "ar" ? "ع" : "EN")}); if(!button)return false;button.click();return true;})()`,
+        ),
+      );
+      await waitFor(
+        () =>
+          evaluate(
+            `document.documentElement.lang === ${JSON.stringify(language)}`,
+          ),
+        `finance language ${language}`,
+      );
+      assert(
+        await evaluate(
+          `(() => {const button=[...document.querySelectorAll('.sidebar nav .nav-item')].find(e=>e.textContent.trim().includes(${JSON.stringify(paymentsLabel)}));if(!button)return false;button.click();return true;})()`,
+        ),
+      );
+      await waitFor(
+        () => evaluate("!!document.querySelector('main .finance-summary')"),
+        `finance view ${language}`,
+      );
+      for (const [width, height] of [
+        [768, 1024],
+        [820, 430],
+        [1024, 768],
+        [1280, 800],
+      ]) {
+        await cdp("Emulation.setDeviceMetricsOverride", {
+          width,
+          height,
+          deviceScaleFactor: 1,
+          mobile: width <= 1024,
+        });
+        await waitFor(
+          () => evaluate(`innerWidth===${width}&&innerHeight===${height}`),
+          `finance viewport ${width}`,
+        );
+        assert(
+          await evaluate(
+            `(() => {const root=document.documentElement;const actions=[...document.querySelectorAll('main .heading-actions .button')];return actions.length>=4&&root.scrollWidth===root.clientWidth&&actions.every(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=root.clientWidth+1;});})()`,
+          ),
+          `Finance action group fits ${language} ${width}x${height}`,
+        );
+      }
+    }
   }
 } finally {
   if (socket) socket.close();

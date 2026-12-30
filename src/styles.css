@@ -8589,7 +8589,7 @@ label.rule {
 .flow-list,
 .form-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 12px;
   padding: 0 20px 18px;
 }
@@ -9895,4 +9895,115 @@ html[data-theme="dark"] table.excel tbody tr:hover td {
 }
 .app-shell.compact table.excel th {
   padding: 8px 10px;
+}
+
+/* Long translated action groups must reflow inside the workspace, including
+   landscape tablets and desktop with an expanded navigation sidebar. */
+.page-heading {
+  flex-wrap: wrap;
+}
+.page-heading > div:first-child {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.heading-actions {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+@media (min-width: 761px) {
+  .heading-actions {
+    margin-inline-start: auto;
+  }
+}
+/* Phone registry counts and practical mobile controls. */
+@media (max-width: 560px) {
+  .registration-count-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  .registration-count-grid .status-card {
+    min-width: 0;
+    padding: 9px 10px;
+    align-content: start;
+    overflow-wrap: anywhere;
+  }
+  .registration-count-grid .status-card strong {
+    font-size: clamp(16px, 5vw, 20px);
+  }
+  .registration-count-grid .status-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+.table-scroll:focus-visible {
+  outline: 2px solid #54b7a8;
+  outline-offset: -2px;
+}
+@media (max-width: 760px) {
+  .quick-menu {
+    max-height: calc(100dvh - 100px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .notifications {
+    max-height: calc(100dvh - 76px);
+    overflow-y: auto;
+    max-width: calc(100vw - 24px);
+    overscroll-behavior: contain;
+  }
+  .assistant-input input {
+    min-width: 0;
+    font-size: 16px;
+  }
+  .quick-create {
+    bottom: max(18px, env(safe-area-inset-bottom));
+    inset-inline-end: max(17px, env(safe-area-inset-right));
+  }
+  [dir="rtl"] .quick-create {
+    inset-inline-end: max(17px, env(safe-area-inset-left));
+  }
+  .assistant-fab {
+    bottom: max(16px, env(safe-area-inset-bottom));
+    inset-inline-start: max(16px, env(safe-area-inset-left));
+  }
+  [dir="rtl"] .assistant-fab {
+    inset-inline-start: max(16px, env(safe-area-inset-right));
+  }
+  .flow-card,
+  .form-card,
+  .flow-card h3,
+  .form-card h3 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 420px) {
+  .form-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* The 320px title is duplicated by the full page H1; give the actions room. */
+@media (max-width: 360px) {
+  .topbar {
+    padding-inline: 10px;
+    gap: 4px;
+  }
+  .topbar .breadcrumbs {
+    display: none;
+  }
+  .topbar .mobile-menu,
+  .topbar .search-trigger,
+  .topbar-actions .icon-button {
+    min-width: 44px;
+    width: 44px;
+    min-height: 44px;
+    height: 44px;
+    justify-content: center;
+  }
+  .topbar .language-picker button {
+    min-width: 30px;
+    height: 36px;
+  }
 }
