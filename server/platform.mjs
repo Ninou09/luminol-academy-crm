@@ -1,3 +1,9 @@
+import { protectRegistryOwner } from "./portal-registration-registry.mjs";
+import { inquiryReviewQueue } from "./n8n-intake.mjs";
+import {
+  scopedNotifications,
+  scopedMentionRecipients,
+} from "./notification-scope.mjs";
 /**
  * Platform tools: inbox, automation builder, custom fields, tags, segments,
  * own forms, document templates, comments and notifications, calendar feed,
@@ -1079,10 +1085,7 @@ export function platformState(u, ids, perms) {
     comments: all(
       "SELECT c.*, u.name user_name FROM comments c JOIN users u ON u.id=c.user_id ORDER BY c.id",
     ).filter((c) => ids.has(c.contact_id)),
-    notifications: all(
-      "SELECT * FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 60",
-      u.id,
-    ),
+    notifications: scopedNotifications(u.id, ids),
     dashboardLayout: json(
       one("SELECT dashboard FROM user_prefs WHERE user_id=?", u.id)?.dashboard,
       [],
@@ -1968,11 +1971,14 @@ export function installPlatform(app, h) {
       body,
       created_at: now(),
     });
-    const mentioned = new Set((req.body.mentions || []).map(Number));
-    for (const u of all("SELECT id, name FROM users WHERE active=1"))
-      if (body.toLowerCase().includes("@" + u.name.split(" ")[0].toLowerCase()))
-        mentioned.add(u.id);
-    mentioned.delete(req.user.id);
+    const mentioned = scopedMentionRecipients(
+      all("SELECT id, name, role FROM users WHERE active=1"),
+      req.user.id,
+      c.id,
+      body,
+      req.body.mentions,
+      contactAccess,
+    );
     for (const uid of mentioned)
       notify(
         uid,
@@ -1980,7 +1986,7 @@ export function installPlatform(app, h) {
         `${req.user.name} vous a mentionné(e) : « ${body.slice(0, 120)} »`,
         c.id,
       );
-    return { id, mentioned: mentioned.size };
+    return { id, mentioned: mentioned.length };
   });
   del("/api/comments/:id", [...staff, "manager"], (req) => {
     const c = found("comments", req.params.id, "Comment");
@@ -2312,6 +2318,7 @@ export function installPlatform(app, h) {
     ["admin"],
     (req) => {
       const u = found("users", req.params.id, "Staff member");
+      protectRegistryOwner(req.user, u.id);
       const r = req.body.rights || {};
       const rights = {};
       for (const k of ["finance", "delete", "export", "phones"])
@@ -2404,12 +2411,14 @@ export function installPlatform(app, h) {
         /* hosted copy */
       }
       const count = (t) => one(`SELECT COUNT(*) n FROM ${t}`).n;
+      const checkedAt = now();
       res.json({
-        time: now(),
+        time: checkedAt,
+        inquiryReviewQueue: inquiryReviewQueue(checkedAt),
         node: process.version,
         hosted: isHosted,
         databaseBytes: size,
-        lastBackup: getMeta("last_backup") || "",
+        lastBackup: getMeta("last_backup_confirmed") || "",
         lastDigest: getMeta("digest_last") || "",
         weeklyReport: getMeta("weekly_report_last") || "",
         migrations: all(

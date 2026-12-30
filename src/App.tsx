@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, type ReactNode } from "react";
+import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import {
   LayoutDashboard,
   Kanban,
@@ -115,6 +115,7 @@ import Forms from "./forms";
 import { AttendancePage } from "./academy";
 import { CampaignsPage } from "./growth";
 import Profile from "./profile";
+import { StudentRegistrations } from "./student-registrations";
 
 const nav = [
   ["Today", CalendarCheck],
@@ -125,6 +126,7 @@ const nav = [
   ["Messages", MessagesSquare],
   ["Admissions", Kanban],
   ["Students", Users],
+  ["Student registrations", Users],
   ["Calendar", CalendarDays],
   ["Attendance", ClipboardCheck],
   ["Programs & Cohorts", GraduationCap],
@@ -142,6 +144,7 @@ const navByRole: Record<string, string[]> = {
     "Messages",
     "Admissions",
     "Students",
+    "Student registrations",
     "Calendar",
     "Attendance",
     "Programs & Cohorts",
@@ -210,13 +213,19 @@ export default function App() {
   const [page, setPage] = useState("Overview"),
     [pageFilter, setPageFilter] = useState("");
   const [modal, setModal] = useState<ModalData | null>(null),
-    [contactId, setContactId] = useState<number | null>(null),
+    [contactView, setContactView] = useState<{
+      id: number;
+      initialTab?: "Payments";
+    } | null>(null),
     [search, setSearch] = useState(""),
     [showSearch, setShowSearch] = useState(false),
     [quick, setQuick] = useState(false),
     [phoneBooking, setPhoneBooking] = useState(false),
     [mobile, setMobile] = useState(false),
     [panel, setPanel] = useState("");
+  const contactId = contactView?.id ?? null;
+  const setContactId = (id: number | null) =>
+    setContactView(id === null ? null : { id });
   const [notice, setNotice] = useState<{
     text: string;
     undo?: () => void;
@@ -326,6 +335,58 @@ export default function App() {
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);
   }, []);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const drawerWasOpen = useRef(false);
+  useEffect(() => {
+    if (!isMobile) {
+      drawerWasOpen.current = false;
+      if (mobile) setMobile(false);
+      return;
+    }
+    if (!mobile) {
+      if (!drawerWasOpen.current) return;
+      drawerWasOpen.current = false;
+      menuButtonRef.current?.focus();
+      return;
+    }
+    drawerWasOpen.current = true;
+    const drawer = sidebarRef.current;
+    drawer?.querySelector<HTMLButtonElement>(".sidebar-close")?.focus();
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMobile(false);
+        return;
+      }
+      if (event.key !== "Tab" || !drawer) return;
+      const nodes = [
+        ...drawer.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+        ),
+      ].filter((el) => el.getClientRects().length > 0);
+      const first = nodes[0],
+        last = nodes[nodes.length - 1];
+      if (!first || !last) return;
+      if (
+        event.shiftKey &&
+        (document.activeElement === first ||
+          !drawer.contains(document.activeElement))
+      ) {
+        event.preventDefault();
+        last.focus();
+      } else if (
+        !event.shiftKey &&
+        (document.activeElement === last ||
+          !drawer.contains(document.activeElement))
+      ) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  }, [isMobile, mobile]);
   const results = useMemo<(Row & { kind: string })[]>(
     () =>
       data && search.trim()
@@ -398,7 +459,8 @@ export default function App() {
     go,
     pageFilter,
     open,
-    profile: (id: number) => setContactId(id),
+    profile: (id: number, initialTab?: "Payments") =>
+      setContactView({ id, initialTab }),
     toast,
     refresh,
     perform,
@@ -415,6 +477,7 @@ export default function App() {
   const visibleNav = nav.filter(
     ([name]) =>
       allowed.includes(name) &&
+      !(name === "Student registrations" && !data.permissions.ownerRegistry) &&
       !(name === "Admissions" && !data.permissions.admissions) &&
       !(name === "Payments" && !data.permissions.editFinance) &&
       !(name === "Attendance" && !data.permissions.attendance) &&
@@ -435,6 +498,9 @@ export default function App() {
     ) : (
       <Students />
     ),
+    "Student registrations": data.permissions.ownerRegistry ? (
+      <StudentRegistrations />
+    ) : null,
     "Programs & Cohorts": <Programs />,
     Calendar: (
       <>
@@ -469,6 +535,11 @@ export default function App() {
           <div className="mobile-scrim" onClick={() => setMobile(false)} />
         )}
         <aside
+          id="workspace-navigation"
+          ref={sidebarRef}
+          role={isMobile && mobile ? "dialog" : undefined}
+          aria-modal={isMobile && mobile ? true : undefined}
+          aria-label={t("Workspace")}
           inert={(isMobile && !mobile) || !!modal || !!contactId || showSearch}
           className={`sidebar ${mobile ? "is-open" : ""}`}
         >
@@ -573,6 +644,9 @@ export default function App() {
           <header className="topbar">
             <button
               className="icon-button mobile-menu"
+              ref={menuButtonRef}
+              aria-controls="workspace-navigation"
+              aria-expanded={isMobile && mobile}
               aria-label={t("Menu")}
               onClick={() => setMobile(!mobile)}
             >
@@ -780,8 +854,9 @@ export default function App() {
         {contactId && (
           <div inert={!!modal || showSearch}>
             <Profile
-              key={contactId}
+              key={`${contactId}:${contactView?.initialTab ?? "Overview"}`}
               id={contactId}
+              initialTab={contactView?.initialTab}
               onClose={() => setContactId(null)}
             />
           </div>

@@ -332,3 +332,49 @@ test("phone-only leads import in bulk without a program and can be dismissed", a
   assert.equal(a.status, 200);
   assert.equal(b.status, 200);
 });
+
+test("administrator system diagnostics count only current local pending review workload", async () => {
+  const status = (cookie = admin) => request("/system/status", undefined, { cookie });
+  const initial = await status();
+  assert.equal(initial.status, 200);
+  assert.ok(Number.isFinite(Date.parse(initial.json.time)));
+  const before = initial.json.inquiryReviewQueue;
+  assert.equal(before.pending, before.due + before.scheduled + before.needsReconciliation);
+  for (const cookie of [manager, instructor, finance]) {
+    const denied = await status(cookie);
+    assert.equal(denied.status, 403);
+    assert.equal(denied.json.inquiryReviewQueue, undefined);
+  }
+  const rows = [];
+  for (const key of ["due", "future", "closed", "missing"]) {
+    const captured = await capture(inquiry("queue-" + key));
+    assert.equal(captured.status, 200);
+    rows.push(captured.json);
+  }
+  const [due, future, closed, missing] = rows;
+  assert.equal((await request(`/tasks/${due.task_id}/details`, {
+    due_at: "2000-01-01T00:00:00.000Z",
+  }, { cookie: admin, method: "PATCH" })).status, 200);
+  assert.equal((await request(`/tasks/${closed.task_id}`, {
+    status: "Done", version: 1,
+  }, { cookie: admin, method: "PATCH" })).status, 200);
+  assert.equal((await request(`/tasks/${missing.task_id}`, {}, {
+    cookie: admin, method: "DELETE",
+  })).status, 200);
+  const expected = {
+    pending: before.pending + 4,
+    due: before.due + 1,
+    scheduled: before.scheduled + 1,
+    needsReconciliation: before.needsReconciliation + 2,
+  };
+  const first = await status();
+  assert.deepEqual(first.json.inquiryReviewQueue, expected);
+  const again = await status();
+  assert.deepEqual(again.json.inquiryReviewQueue, expected);
+  assert.ok(Date.parse(again.json.time) >= Date.parse(first.json.time));
+  const current = await state();
+  assert.equal(current.tasks.find((t) => t.id === closed.task_id).status, "Done");
+  assert.equal(current.tasks.find((t) => t.id === future.task_id).status, "Open");
+  assert.equal(current.incoming.find((i) => i.id === missing.intake_id).task_id, null);
+  assert.equal(current.incoming.filter((i) => rows.some((r) => r.intake_id === i.id)).length, 4);
+});

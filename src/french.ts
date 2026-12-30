@@ -1,5 +1,108 @@
 /** French interface (Algeria). Keys are the English source texts. */
 export const french: Record<string, string> = {
+  "CRM inquiry review queue": "Demandes CRM à examiner",
+  "These are local inquiries awaiting review, not delivery attempts or failed access decisions. Check Admissions to reconcile the records.": "Il s’agit de demandes locales à examiner, et non de tentatives de livraison ou d’échecs de décisions d’accès. Consultez les admissions pour rapprocher les dossiers.",
+  "Review task due now or overdue": "Tâche de revue à échéance ou en retard",
+  "Review task scheduled for later": "Tâche de revue planifiée ultérieurement",
+  "Missing, closed or invalid review task": "Tâche de revue manquante, close ou non valide",
+  "Snapshot checked at": "État vérifié le",
+  "Local accounting references only": "Références comptables locales uniquement",
+  "Local charge": "Charge locale",
+  "Local enrollment": "Inscription locale",
+  "Local cohort": "Groupe local",
+  "Local programme": "Programme local",
+  "No enrollment is linked to this charge.": "Aucune inscription n’est liée à cette charge.",
+  "Exact local enrollment link cannot be established.": "Impossible d’établir le lien exact avec une inscription locale.",
+  "Local payment record IDs": "Identifiants des paiements locaux",
+  "No local payment rows for this charge.": "Aucun paiement local enregistré pour cette charge.",
+  "Some local payment rows cannot be matched exactly.": "Certains paiements locaux ne peuvent pas être rapprochés avec précision.",
+  "Exact local charge link cannot be established.": "Impossible d’établir le lien exact avec la charge locale.",
+  "Independently verified paid status is unavailable.": "Le statut de paiement vérifié de manière indépendante n’est pas disponible.",
+  "For manual follow-up, use Add note with Only me (private) to record missing, partial, disputed, or correction-needed evidence. Do not mark funds verified or grant access from these local references.": "Pour le suivi manuel, utilisez Ajouter une note et Moi seul (privé) pour consigner les preuves manquantes, partielles, contestées ou à corriger. Ne confirmez pas les fonds et n’accordez pas d’accès à partir de ces références locales.",
+  "Review local payments": "Examiner les paiements locaux",
+  "Unable to open the associated payment records. Refresh the registration and workspace, then try again.": "Impossible d’ouvrir les paiements associés. Actualisez le registre et l’espace de travail, puis réessayez.",
+  "Local CRM accounting records are not independently verified evidence of payment for this learner’s Portal access.": "Les écritures comptables locales du CRM ne constituent pas une preuve de paiement vérifiée indépendamment pour l’accès au portail de cet apprenant.",
+  "Owner reconciliation overview": "Vue de suivi du propriétaire",
+  "Counts cover registrations already received by CRM, excluding deleted accounts. The registry may not include all Portal accounts.":
+    "Les chiffres concernent les inscriptions déjà reçues par le CRM, hors comptes supprimés. Le registre peut ne pas inclure tous les comptes du portail.",
+  "Registrations received": "Inscriptions reçues",
+  "Reviewed without association": "Vérifiés sans association",
+  Unavailable: "Indisponible",
+  "Application review": "Revue des demandes",
+  "Pending CRM inquiries": "Demandes CRM en attente",
+  "Review these separate CRM inquiries in Admissions; they are not automatically linked to Portal accounts.":
+    "Examinez ces demandes CRM dans les admissions. Elles ne sont pas automatiquement liées aux comptes du portail.",
+  "Payment evidence": "Justificatifs de paiement",
+  "Verified payment evidence for Portal access is not available here. Review local payment records separately.":
+    "Les justificatifs de paiement vérifiés pour l’accès au portail ne sont pas disponibles ici. Examinez séparément les paiements CRM.",
+  "Portal course access": "Accès aux formations du portail",
+  "CRM enrollment does not grant Portal access. Live access decisions and receipts are not available here.":
+    "Une inscription au CRM ne donne pas accès au portail. Les décisions d’accès effectives et leurs accusés de réception ne sont pas disponibles ici.",
+  "Verified Zoom attendance": "Présence Zoom vérifiée",
+  "Staff attendance records in CRM are not proof of Zoom participation. Verified Zoom attendance is not available here.":
+    "Les présences saisies par l’équipe dans le CRM ne prouvent pas la participation à Zoom. La présence Zoom vérifiée n’est pas disponible ici.",
+  "Associate existing contact": "Associer un contact existant",
+  "Choose only the independently corroborated existing CRM contact. If uncertain, cancel. The association is permanent and does not grant student access.":
+    "Choisissez uniquement le contact CRM existant dont vous avez corroboré l’identité de façon indépendante. En cas de doute, annulez. L’association est permanente et ne donne aucun accès étudiant.",
+  "Select existing contact": "Sélectionner un contact existant",
+  "Choose a contact": "Choisir un contact",
+  "Association could not be saved. Check the selected contact and try again.": "Impossible d’enregistrer l’association. Vérifiez le contact sélectionné et réessayez.",
+  "CRM contact reference": "Référence du contact CRM",
+  "Confirm only if this is the same learner. This cannot be reassigned.": "Confirmez uniquement s’il s’agit du même apprenant. Cette association ne peut pas être réattribuée.",
+  "Confirm permanent association": "Confirmer l’association permanente",
+  "Verify selected contact": "Vérifier le contact choisi",
+  "Associated": "Associé",
+  "Associated contact removed": "Contact associé supprimé",
+  "Student registrations": "Inscriptions étudiantes",
+  "Owner-only review of verified portal registrations. Pending, reviewed and associated records do not grant student access.":
+    "Inscriptions vérifiées du portail réservées au propriétaire. Les états en attente, vérifié et associé ne donnent aucun accès étudiant.",
+  "Use the exact reference from the learner’s verified Portal account via an approved private handoff. A matching name is not proof of identity.":
+    "Utilisez la référence exacte du compte vérifié de l’apprenant sur le portail, transmise par un canal privé approuvé. Un nom identique ne prouve pas l’identité.",
+  "The selected contact changed. Verify the current contact again before confirming.":
+    "Le contact sélectionné a changé. Vérifiez de nouveau le contact actuel avant de confirmer.",
+  "I independently verified that this exact learner reference and selected CRM contact belong to the same person.":
+    "J’ai vérifié de façon indépendante que cette référence exacte et le contact CRM sélectionné correspondent à la même personne.",
+  "CRM registration receiver is configured. This does not confirm delivery from the Portal.":
+    "Le récepteur des inscriptions du CRM est configuré. Cela ne confirme pas la réception depuis le portail.",
+  "CRM registration receiver is unavailable. This list shows only records already received; new signups may be missing.":
+    "Le récepteur des inscriptions du CRM est indisponible. Cette liste affiche uniquement les inscriptions déjà reçues ; de nouvelles inscriptions peuvent manquer.",
+  "CRM registration receiver status is unavailable. Delivery from the Portal has not been confirmed.":
+    "L’état du récepteur des inscriptions du CRM est indisponible. La réception depuis le portail n’a pas été confirmée.",
+  "Pending review": "En attente de vérification",
+  "Registration registry unavailable. Try again.":
+    "Registre des inscriptions indisponible. Réessayez.",
+  "Up to 100 registrations, pending first. Contact details and access grants are not included.":
+    "Jusqu’à 100 inscriptions, d’abord celles en attente de vérification. Aucune coordonnée ni autorisation d’accès.",
+  "Exact learner reference": "Référence exacte de l’apprenant",
+  "Enter the complete learner reference exactly.":
+    "Saisissez la référence complète de l’apprenant à l’identique.",
+  "No verified registration matches this reference.":
+    "Aucune inscription vérifiée ne correspond à cette référence.",
+  "No verified portal registrations received by CRM yet.":
+    "Le CRM n’a encore reçu aucune inscription vérifiée du portail.",
+  "Learner reference": "Référence de l’apprenant",
+  Registered: "Inscrit",
+  Reviewed: "Vérifié",
+  "Import legacy leads? Website v2 enquiries require individual review.": "Importer les demandes anciennes ? Les nouvelles demandes du site doivent être examinées individuellement.",
+  "Website enquiry · reply only": "Demande du site · réponse uniquement",
+  "Reply consent recorded for this enquiry only. No marketing permission.": "Consentement à la réponse pour cette demande uniquement. Aucune autorisation marketing.",
+  "Preferred reply method": "Mode de réponse préféré",
+  "Programme identifier": "Identifiant du programme",
+  "Waitlist role": "Statut en liste d’attente",
+  "Delivery preference": "Modalité préférée",
+  "Multiple records match. Resolve duplicates before accepting.": "Plusieurs dossiers correspondent. Résolvez les doublons avant d’accepter.",
+  "Confirm existing matching contact": "Confirmer le contact existant correspondant",
+  "Select verified contact": "Sélectionner le contact vérifié",
+  "The submitted reply address and existing marketing consent are preserved.": "La coordonnée de réponse fournie et le consentement marketing existant sont conservés.",
+  "EMAIL": "E-mail",
+  "PHONE": "Téléphone",
+  "WHATSAPP": "WhatsApp",
+  "PSYCHOLOGIST": "Psychologue",
+  "PRACTITIONER": "Praticien",
+  "IN_PERSON": "En présentiel",
+  "ONLINE": "En ligne",
+  "FLEXIBLE": "Flexible",
+  "NOT_SURE": "Indécis",
   // Navigation & shell
   Overview: "Accueil",
   Admissions: "Demandes",

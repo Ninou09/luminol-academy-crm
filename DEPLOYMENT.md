@@ -1,44 +1,32 @@
-# Deployment status
+# Deployment and operational release gates
 
-## Published source and hosting
+## Status (29 December 2026)
 
-- Private GitHub repository: https://github.com/Ninou09/luminol-academy-crm
-- Production URL: https://luminol-academy-crm.vercel.app/
-- Vercel dashboard: https://vercel.com/luminol/luminol-academy-crm
-- Team: `luminol` (`team_aI1mjk4mAzJS5FWTApMZNBJR`).
-- Project: `luminol-academy-crm` (`prj_EPTXe3bLOVUphpjWxj2IbPnzWvJR`).
-- Production branch: `main`; pushes trigger Vercel builds.
+The source repository is currently public. This does not change application authentication or storage access. `main` was observed at `d38d6342065583952f876e0f1f40c9488adb8fc9`; the tested candidate is **preview-portal-crm-integration** at `7f4a9bc9ea008b3748e6d5a16bd4a6dedffb5c18`. Automatic Vercel Git deployment is deliberately disabled in `vercel.json`. Do not merge, deploy, change access settings or connect live credentials on the strength of CI alone.
 
-On 15 October 2026, the Vercel dashboard reported the initial production deployment `dpl_C3GnC8aSYAjSGt7CQQ2fkxaQTC66` as **Ready**, built from commit `af59a2c46d79b6f0a6ffec3d088d56b6abefc2d8`. The HTTPS interface loaded successfully. Its deployment settings showed Node.js **24.x**, function region **cdg1**, Fluid Compute enabled, and Standard Protection.
+The existing [hosted CRM](https://luminol-academy-crm.vercel.app/) was verified in October 2026 for administrator sign-in, synthetic inquiry persistence and duplicate-safe n8n intake. This historical evidence does not establish the running deployment SHA or current integration status. The December candidate was tested in CI, not verified in production.
 
-## Durable storage
+## Design
 
-A **private** Vercel Blob store named `luminol-academy-crm-blob` (`store_i21F9Y771Jzl5Lvu`) was created in **Paris / cdg1** and connected only to this CRM project's Production and Preview environments. Vercel injected `BLOB_STORE_ID` and `BLOB_WEBHOOK_PUBLIC_KEY`; the connection uses short-lived OIDC authentication. No long-lived read-write token environment variable was added.
+The frontend is built with Vite. Express serves the API in Node.js 24. Local installations use SQLite; the designed hosted adapter uses a private Vercel Blob snapshot, short-lived OIDC authentication, conditional writes and separate production/preview snapshots. Conflicting writes or storage failures must surface as errors. Temporary runtime files are not durable backups. The small-workspace snapshot design is not an enterprise scaling claim.
 
-Production and preview branches use separate database snapshot paths. Writes compare the previous ETag to prevent silent concurrent overwrites. Responses and login cookies are buffered until persistence succeeds. Storage failures return 503; conflicting saves return 409. Temporary files are never treated as durable storage.
+Use [.env.example](.env.example) to discover supported configuration. Bootstrap a new administrator with a unique strong password, kept in the environment's secret manager; do not print or commit values. A configured bootstrap variable does not change an existing account's password. Use independent provider credentials and an isolated synthetic preview configuration; do not copy production data or keys into preview. Provider configuration, real account security and permissions must be independently verified by the owner.
 
-## Administrator setup and verification
+## Before the owner approves any live change
 
-The owner saved `DEMO_PASSWORD` as a **Secret** in both Production and Preview. Its value was not retrieved, printed, or committed. Production was redeployed with the latest environment settings; deployment `dpl_9NPe2XVoNinVkURcrrLhQxFvtsZQ`, from commit `7fcd207bc61592fb9bfd9c2d26dc8e01929888d9`, was reported **Ready** on 15 October 2026.
+1. Confirm the exact approved CRM and Portal revisions and both green CI runs. No pending candidates are represented as deployed.
+2. Confirm production environment, running deployment revision, and approved rollback target. Record the deployment identifier privately.
+3. Identify the actual active director and separately verify the immutable registry owner account binding. Provision named individual staff accounts with least privilege; verify Secretary and Teacher / Specialist record scope. Do not infer identity or authorization from an email match.
+4. Confirm the approved course/cohort/enrollment/learner mapping, tuition rules and actual allocation, settlement/refund evidence and decision/revocation responsibilities. An inquiry or registration alone does not establish entitlement.
+5. Individually review n8n, mail, payment, WhatsApp, Zoom and other provider configuration as applicable. Keep synthetic rehearsals separate from actual accounts, provider calls, outbound messages, checkouts, rewards and access grants.
+6. Establish protected backup storage, retention, recovery contacts, rollback steps and a repeatable restore drill. Validate with synthetic data first; obtain separate authorization before touching production data.
+7. Perform approved acceptance checks for role scope, login/session behavior, Arabic RTL/mobile, replay and error handling, backup/restore, and the paired integration. Review privacy, security, accessibility and provider limits where needed before real records are processed.
+8. Obtain explicit owner release approval, then use an approved deployment procedure. Independently validate the running revision after deployment and stop if any check fails. Do not re-enable automatic deployment as a side effect.
 
-The hosted administrator is `admin@luminol.demo`; use the password saved by the owner. Cloud startup refuses to initialize without a password of at least 16 characters. The previous storage-unavailable message is resolved. Changing this environment variable later does not reset an existing account password.
+## Backup and recovery
 
-Verified against the production URL: the owner signed in successfully, the authenticated workspace loaded, a fictional inquiry named **Cloud Verification Sample** was created, and the record, generated follow-up, activity history, and login session survived a full page reload. Vercel's private Blob browser showed `luminol-crm/production/workspace.sqlite` with a recent modification timestamp. No real contact was created or message sent. The sample inquiry is intentionally retained as verification evidence.
+Authorized Director backup download creates a consistent SQLite copy without active authentication sessions; registry owner controls apply where relevant. The export does not sign out anyone in the source system. Restrict access to backups: they still contain confidential records and password hashes. For a raw offline copy or older backup, revoke all restored sessions before serving any traffic, as part of the isolated restore runbook. Store backups in restricted encrypted storage outside the checkout. For local backup by copying database files, stop the server first and preserve the data directory as a set. Verify backup age, retention and restore procedure against the approved operating environment rather than treating a current cloud snapshot as a backup policy.
 
-The local build and all **23 automated tests** pass, including simulated independent function instances, conflicting writes, storage outages, and the n8n intake permission/idempotency boundaries. Hosted verification covers the administrator, original inquiry workflow, and n8n intake. Hosted load tests and other staff-role sessions have not been claimed as completed.
+Run the restore drill into a disposable isolated workspace with no production credentials: retain the original backup, validate database integrity, apply the expected migrations, confirm representative synthetic relationships and authorization, and verify that no provider or live communication actions run. Record the revision, backup checksum, drill date, recovery outcome and follow-up privately. Do not overwrite any live database as a test.
 
-## Live n8n inquiry automation
-
-The intake endpoint and bilingual inbox are deployed in production. After the owner saved matching credentials, redeployment `dpl_85DLj3RS2qM6F1XgSh5y5J46Wrzp`, from commit `6766d20`, was reported **Ready** on 15 October 2026. The authenticated admissions page reports **Ready to receive**, and the earlier sample record and session remain available. The initial invalid-length key issue is resolved; secrets were kept out of source, workflow parameters, and chat.
-
-Workflow [Luminol CRM - New inquiries and follow-up tasks](https://n8n.185-199-158-53.sslip.io/workflow/gZyH8tkMBos4vtAB) is **published and active** in the owner's personal n8n project, with a five-minute schedule and academy timezone `Africa/Algiers`. Its active version is `75746a6e-0c40-4025-a2b1-a4fc7a7b558e`. Existing source workflows were not changed.
-
-Live execution **3174** created fictional intake **1**, assigned review task **10**, and receipt **1**. Replay **3175** returned the same IDs with `replayed=true`. The production inbox and **My tasks** show one sample and one linked review task. The actual lead-table preparation path also completed successfully. Payload retention was disabled before publishing and before the real table read; temporarily retained diagnostics contain only the fictional connection sample with redacted authorization.
-
-New consented source rows from 15 October 2026 at 16:10 Europe/Volgograd are eligible. Staff review the program and advisor in **Admissions → Incoming from n8n** before adding an inquiry to the pipeline. This workflow sends no outbound messages. See **N8N_INTEGRATION.md** for setup, filtering, replay protection, and operating details.
-
-## Operational boundaries
-
-The database contains fictional sample records. Real staff invitations, password recovery, backup procedures, and external service integrations remain follow-up work before operational use with real student records. The snapshot adapter is intended for this small release and has a 64 MB database limit; use managed SQL as data volume and concurrent usage grow.
-
-Local databases, secrets, runtime files, dependencies, and build output are excluded from Git. No local database or private credentials were uploaded to GitHub.
+The December CI includes isolated record-trash recovery regression coverage. It is not proof of an actual production backup or full restore rehearsal. The owner must approve and verify the operational backup/drill before deployment or real-data changes.

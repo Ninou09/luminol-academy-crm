@@ -15,7 +15,7 @@ export type AppContextType = {
   go: (page: string, filter?: string) => void;
   pageFilter: string;
   open: (m: ModalData) => void;
-  profile: (id: number) => void;
+  profile: (id: number, initialTab?: "Payments") => void;
   toast: (s: string, undo?: () => void) => void;
   refresh: () => Promise<void>;
   perform: (path: string, body: unknown, method?: string) => Promise<any>;

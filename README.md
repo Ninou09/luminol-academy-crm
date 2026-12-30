@@ -1,100 +1,63 @@
 # Luminol Academy CRM
 
-A working local CRM for **psychology, languages, and training**, with an English/Arabic interface, Arabic right-to-left layouts, DZD defaults, and persistent SQLite storage.
+Staff workspace for psychology, languages and training. It supports English, French and Arabic (including RTL), configurable academy settings, and DZD accounting by default. The CRM is the staff-side system; the separately maintained [Academy Portal](https://github.com/Ninou09/luminol-academy) is the learner-facing system.
 
-## GitHub and Vercel
+## Release status
 
-Source: [Ninou09/luminol-academy-crm](https://github.com/Ninou09/luminol-academy-crm). The repository is private. Vercel configuration is included in `vercel.json`; the frontend is built with Vite and `/api/*` is handled by a Node.js 24 function.
+**29 December 2026 — tested preview, not a production release.**
 
-Hosted URL: [luminol-academy-crm.vercel.app](https://luminol-academy-crm.vercel.app/). See **DEPLOYMENT.md** for the verified deployment status and any remaining setup.
+- The [CRM source repository](https://github.com/Ninou09/luminol-academy-crm) is currently public. Repository visibility does not grant application or student-data access; never commit records, databases, backup files or secrets.
+- Tested CRM branch: `preview-portal-crm-integration`, [7f4a9bc](https://github.com/Ninou09/luminol-academy-crm/commit/7f4a9bc9ea008b3748e6d5a16bd4a6dedffb5c18). [CI 52395726914](https://github.com/Ninou09/luminol-academy-crm/actions/runs/52395726914) passed all 164 tests, build/type checks and dependency audit.
+- Tested Portal counterpart: `preview-student-portal-v2`, [a7f6470](https://github.com/Ninou09/luminol-academy/commit/a7f6470dacd431a886f32d10e2e73e54871823b5), [CI 52390009643](https://github.com/Ninou09/luminol-academy/actions/runs/52390009643). The paired integration check used isolated test data and pinned CRM code baseline `2dae9488483aa0f956d04af801484a02eb287186`. The later CRM commit changes only the screenshot fixture and workflow.
+- Automatic Git deployments are disabled. The [existing hosted CRM](https://luminol-academy-crm.vercel.app/) is a separate deployment; its running version, provider configuration and real account behavior were not verified in this release.
 
-Administrator sign-in and cloud saving have been verified. Sign in with `admin@luminol.com` and the password saved by the owner in Vercel. A fictional **Cloud Verification Sample** inquiry remains in the hosted workspace as evidence of the save-and-reload check.
+See [verification](VERIFICATION.md) for what was actually tested and [deployment](DEPLOYMENT.md) for operational release gates.
 
-The hosted version uses a **private Vercel Blob store** for durable SQLite snapshots. Each request opens its own temporary SQLite connection, reads the latest snapshot without CDN caching, and conditionally saves changed data using the previous ETag. A conflicting write returns HTTP 409 and does not claim success. Responses and login cookies are held until persistence succeeds. Preview branches use separate snapshots from production. Temporary function files are never treated as durable storage.
+## What staff can do
 
-Required hosted environment variables:
+- Review inquiries, avoid duplicate contacts, assign staff, manage follow-ups and admissions.
+- Maintain people, consultations, programs, groups, enrollment, scheduling, attendance, files and certificates.
+- Record charges, discounts, installments, office payments and refunds. Store amounts in integer minor units with separate currencies.
+- Manage tasks, drafts, reports and audit records. Review actions appropriate to a role; provider-dependent actions need independently verified setup.
+- Work in a trilingual responsive workspace, with instructor scope and configurable staff permissions.
+- Recover eligible deleted records through the director's trash controls; download a consistent SQLite backup through the authorized backup workflow.
 
-- `BLOB_STORE_ID`: automatically injected when the private Blob store is linked to the Vercel project. Authentication uses Vercel's short-lived OIDC credentials.
-- `DEMO_PASSWORD`: a unique password of at least 16 characters for the seeded hosted administrator. Configure this as a sensitive Vercel environment variable. Never commit it.
+Current sign-ins are Director, Administrator, Secretary and Teacher / Specialist. The application enforces role and record scope on the server. An ordinary Director account is not automatically the explicitly bound owner of the learner registration registry. See [architecture](ARCHITECTURE.md).
 
-The hosted administrator email is `admin@luminol.com` (an older `admin@luminol.demo` account is renamed automatically). Its password is not prefilled or bundled in the browser. Other seeded staff accounts receive independent random passwords on cloud initialization; the shared local demo password does not open those accounts. The hosted data remains clearly labeled as sample data until academy records are imported. Staff invitation and password-recovery flows remain future work.
+## Run locally
 
-The snapshot storage design is intended for this small academy release. It preserves relational transactions and rejects concurrent lost updates, but copies the database on requests and imposes a 64 MB snapshot limit. Move to managed SQL storage as volume or concurrent use grows. Hosted uploads are limited to 3 MB per file to remain within Vercel's request-body limit. Local uploads retain the 4 MB limit.
+Requires Node.js 24+ and npm. Set `ADMIN_EMAIL` and a unique strong `ADMIN_PASSWORD` in your private local environment before first start; use an isolated database for experiments. Refer to [.env.example](.env.example) for supported environment variable names and comments. Never paste passwords or production provider keys into a public issue or example.
 
-## Open the application
-
-Double-click **Start-Luminol.cmd** or run:
-
-```powershell
-.\Start-Luminol.ps1
-```
-
-The launcher starts the local server in a hidden window and opens **http://127.0.0.1:4173**. If PowerShell scripts are restricted on your computer, use the terminal commands below without changing your system policy.
-
-```powershell
+```sh
 npm ci
 npm run build
 npm start
 ```
 
-Node.js 24 or newer is required. Dependencies and a production build are already present in this delivered workspace. The portable ZIP includes the build and source but excludes installed dependencies and runtime data; run `npm ci` after extracting it. Fonts are served locally, so the app does not need a font CDN at runtime.
+Open http://127.0.0.1:4173 on the same computer. On Windows, `Start-Luminol.cmd` is an alternative launcher. Use `npm run dev` for development and `npm test` for isolated tests. Dependencies are not shipped with the source checkout. The default local database is `data/luminol.sqlite`; protect it like any other student-data store.
 
-The server listens on **127.0.0.1 only**. The local URL works on this computer; it is not a public deployment or a link other devices can use.
+A freshly initialized database normally starts without fictional learner records. For an isolated demo or test only, opt into `SEED_SAMPLE_DATA=1`; never enable this for live data. Initialization variables only bootstrap a new account and are not a password-reset mechanism for an existing database. Sign in with an individually provisioned account; no shared demo credentials should be used for operational work.
 
-## Sign in
+## Integration boundary
 
-A new database starts **empty**: one administrator and no fictional records. Its email is `ADMIN_EMAIL` (default `admin@luminol.com`) and its password is `ADMIN_PASSWORD` (or the older `DEMO_PASSWORD`). Locally, without either variable, the password is `LuminolAdmin!2026` — change it right away in **Settings → My account**.
+CRM and Portal separate account administration from tuition settlement and actual access. Preview tests cover the scoped registry, enquiry status, explicit owner review and synthetic payment/access evidence exchanges. These fixtures do not authorize actual learners, live payment or refund actions, Zoom links, rewards, or external messages. n8n intake and other provider adapters are present; historical hosted intake evidence is separate from the current preview tests. Verify each approved adapter, provider environment and corresponding service account before operation.
 
-The existing hosted workspace keeps its administrator and password. After the update, open **Settings → Data & import → Remove all sample data** to delete the old demo records (fake students, teachers, prices). Leads that came from the website / Google through n8n are kept and go back to **Requests → New leads**, where they can be accepted one by one or with **Import all**.
+Do not enable a live integration merely because the preview suite is green. The owner must confirm identity and role binding, immutable mapped learner/course/cohort/enrollment references, actual tuition/settlement evidence, decision authority, communication policies and provider configuration. See the [owner reconciliation runbook](PORTAL_OWNER_RECONCILIATION_RUNBOOK.md) for preview rehearsal; its original baseline is historical.
 
-Staff are managed in **Settings → Team & permissions**: add advisors, teachers and psychologists, set or reset passwords, deactivate people who leave. Teachers do not need a login.
+## Preview images
 
-For automated tests or a local demonstration only, `SEED_SAMPLE_DATA=1` fills a new database with the old fictional sample.
+Actual isolated CRM browser captures from [CI 52395726914](https://github.com/Ninou09/luminol-academy-crm/actions/runs/52395726914) at `7f4a9bc9ea008b3748e6d5a16bd4a6dedffb5c18`. English desktop (1425 × 990) and Arabic mobile (375 × 812) show the same fresh, synthetic database, with the first-run tour dismissed normally. All names, amounts, contacts and counts are fictional fixtures; these are not screenshots of a hosted account. The WebP documentation copies preserve the original capture size. [Original PNG artifact](https://github.com/Ninou09/luminol-academy-crm/actions/runs/52395726914/artifacts/18091288024).
 
-## What works
+| Desktop · English | Mobile · Arabic RTL |
+| --- | --- |
+| [![Desktop CRM dashboard](docs/screenshots/december-29/preview-desktop.webp)](docs/screenshots/december-29/preview-desktop.webp) | [![Arabic mobile CRM dashboard](docs/screenshots/december-29/preview-arabic-mobile.webp)](docs/screenshots/december-29/preview-arabic-mobile.webp) |
 
-- Overview with record-backed metrics, follow-ups, attention flags, sessions, pipeline stages, and recent activity.
-- Admissions board and table, drag-and-drop stages, keyboard-accessible stage form, source/advisor filters, saved views, CSV exports, bulk assignment, and atomic bulk follow-ups.
-- Contact deduplication by normalized email/phone, with explicit reuse for another opportunity.
-- Student profiles, consultation notes, visibility-controlled notes, guardian/sponsor text, communication preferences, enrollment history, attendance, files, and payment records.
-- Program creation and pricing edits, cohort creation, capacities, waitlists, same-program transfers, and completion tracking.
-- Daily/weekly/monthly calendar, weekly recurring sessions, room/instructor/cohort conflict detection, cancellation, and attendance recording.
-- Charges, discounts with reasons, installment splitting, manual partial payments, and refund records. Money is stored as integer minor units. Different currencies remain separate.
-- Reviewable communication drafts and internal automation rules with deduplication and execution history. Nothing sends an external message or moves money.
-- Role-based API authorization, scoped instructor records, restricted financial/admissions exports, hashed passwords, expiring HttpOnly sessions, cross-origin write protection, and an audit trail.
-- English/Arabic controls, RTL layout, keyboard dialogs, mobile navigation, table pagination, global search, loading/error states, and unsaved-form protection.
+Earlier root `preview-desktop.png` and `preview-arabic-mobile.png` remain historical October references.
 
-## A complete workflow to try
+## Further reading
 
-1. Click **New inquiry**, choose a program and advisor, and save a fictional contact.
-2. Open the contact from Admissions or global search (`Ctrl+K`).
-3. Schedule a follow-up, record a consultation, and update the inquiry stage.
-4. Choose **Enroll in cohort**. A full cohort offers a waitlist; enrollment reuses the contact and creates a tuition charge and onboarding task.
-5. Open the profile's **Payments** tab and record a partial payment.
-6. Verify the remaining balance, cohort occupancy, overview metrics, and activity history.
-
-The workspace currently includes a fictional **Samia Khelifi** record created during browser verification: 36,000 DZD tuition, 12,000 DZD paid, and 24,000 DZD outstanding. It is demo data, not a real student or transaction. Fresh installations seed 32 fictional contacts and do not include this browser-created record.
-
-## Persistence and development
-
-The database is `data/luminol.sqlite`, with SQLite WAL files alongside it while the server is running. Uploaded documents and sessions are also stored in the database. Local storage holds only the interface language preference.
-
-Use `npm run dev` for development with Vite middleware. `npm run build` performs TypeScript checking and builds the UI. `npm test` starts an isolated local server with a temporary database under the parent workspace's `work/verification` directory. Tests do not modify the delivered demo database.
-
-For a consistent backup, stop the server before copying the entire `data` directory. Do not remove this directory unless you intend to discard all local records. There is no destructive reset button in the application.
-
-## Assumptions and boundaries
-
-- Confirmed by the owner: psychology, languages, training; Algerian dinars; English and Arabic.
-- Defaults still to confirm: actual programs, prices, schedules, staff, logo, tuition rules, and whether psychology courses require special eligibility checks. All supplied program descriptions and prices are samples.
-- `Africa/Algiers` is the editable academy time zone. Scheduling uses the academy zone rather than the browser's zone. Data-entry and history text remain in their original language; primary navigation, actions, and forms are bilingual. Server validation messages are currently English.
-- n8n inquiry intake is **live and published**, reading new consented inquiries from the owner's existing n8n lead table every five minutes. Each delivery creates an inbox entry and an assigned review task; staff select the program/advisor before adding it to the pipeline. Live delivery and duplicate protection were verified with a fictional sample. See **N8N_INTEGRATION.md**. Other external integrations remain **Not configured**. Connection checks distinguish server configuration from actual delivery.
-- Inquiry and enrollment task automations run when those records are created. Overdue, attendance, and installment-review rules run through **Settings → Automation history → Run internal rules**; those internal rules are not scheduled. The separate n8n intake workflow has its own five-minute schedule.
-- The demo exposes a scoped workspace snapshot and paginates tables in the browser. Large deployments need server-side pagination and indexed search. This build does not claim enterprise-scale validation.
-- Staff roles are assignable to the seeded accounts. Staff invitations, password resets, MFA/SSO, custom permission definitions, backups, retention policies, live multi-user notifications, and student self-service are future production work.
-- SQLite integrity is enforced by foreign keys, checks, uniqueness, and transactions. Per-user access is enforced by the server; SQLite does not provide database-native row-level security here.
-- Vercel hosting configuration now includes HTTPS cookies, persisted login-attempt limits, a password-protected application login, and private durable storage. Real staff provisioning, backups, and reviewed external integration adapters remain necessary before operational use with real student records.
-
-See **ARCHITECTURE.md** for the data model and permissions, and **VERIFICATION.md** for tested behavior.
-
-Implementation references: [React documentation](https://react.dev/learn), [Vite documentation](https://vite.dev/guide/), and [Node.js SQLite documentation](https://nodejs.org/docs/latest-v24.x/api/sqlite.html).
+- [Architecture and access model](ARCHITECTURE.md)
+- [Deployment and owner release checklist](DEPLOYMENT.md)
+- [Verification and evidence](VERIFICATION.md)
+- [Synthetic access-decision boundary](PORTAL_OWNER_ACCESS_DECISIONS.md)
+- [Payment evidence requirements](PORTAL_PAID_ALLOCATION_EVIDENCE.md)

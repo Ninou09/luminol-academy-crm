@@ -1,5 +1,21 @@
 import express from "express";
+import {
+  canAccessAppointment,
+  scopedAppointmentSnapshot,
+} from "./appointment-scope.mjs";
+import { installPortalEnquiryStatus } from "./portal-enquiry-status.mjs";
+import {
+  installPortalRegistrations,
+  installOwnerRegistrationRoutes,
+  isRegistryOwner,
+  protectRegistryOwner,
+  protectRegistryOwnerRole,
+  protectRegistryBackupOrReset,
+  protectAssociatedContactDelete,
+  prepareContactMerge,
+} from "./portal-registration-registry.mjs";
 import { createHash, randomBytes } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
@@ -190,6 +206,7 @@ const permissions = (u) => ({
   expenses: ["admin", "finance", "manager"].includes(u.role),
   attendance: ["admin", "academic", "instructor", "manager"].includes(u.role),
   admin: u.role === "admin",
+  ownerRegistry: isRegistryOwner(u),
   write: true,
   canDelete: rightOf(u, "delete") !== false,
   canExport: rightOf(u, "export") !== false,
@@ -228,6 +245,15 @@ function cohortAccess(u, id) {
     403,
   );
   return c;
+}
+function appointmentAccess(u, id) {
+  const a = found("appointments", id, "Appointment");
+  must(
+    canAccessAppointment(u, a),
+    "This appointment is not assigned to you.",
+    403,
+  );
+  return a;
 }
 function contactAccess(u, id) {
   const c = one("SELECT * FROM contacts WHERE id=?", integer(id, "Contact"));
@@ -311,6 +337,8 @@ const write = (path, roles, fn, method = "post") =>
     }
   });
 installN8nIntake(app);
+installPortalEnquiryStatus(app);
+installPortalRegistrations(app);
 installPublicBooking(app);
 installPasswordRecovery(app, { isHosted });
 installPublicIntegrations(app, { isHosted });
@@ -446,6 +474,7 @@ app.use("/api", (req, res, next) => {
   req.user = session;
   next();
 });
+installOwnerRegistrationRoutes(app, { canFinance });
 app.post("/api/logout", (req, res) => {
   const token = (req.headers.cookie || "")
     .split(";")
@@ -524,6 +553,10 @@ function fullState(u) {
     ? all("SELECT * FROM cohorts WHERE instructor_id=?", u.id)
     : all("SELECT * FROM cohorts");
   const cohortIds = new Set(cohorts.map((c) => c.id));
+  const enrollments = all("SELECT * FROM enrollments").filter((e) =>
+    cohortIds.has(e.cohort_id),
+  );
+  const enrollmentIds = new Set(enrollments.map((e) => e.id));
   const activities = all(
     "SELECT a.*,u.name user_name FROM activities a JOIN users u ON u.id=a.user_id ORDER BY a.id DESC",
   ).filter(
@@ -607,20 +640,16 @@ function fullState(u) {
     opportunities: canAdmissions(u) ? all("SELECT * FROM opportunities") : [],
     incoming: incomingInquiries(u),
     n8n: canAdmissions(u) ? n8nConnection() : undefined,
-    enrollments: all("SELECT * FROM enrollments").filter((e) =>
-      cohortIds.has(e.cohort_id),
-    ),
+    enrollments,
     waitlists: all("SELECT * FROM waitlists").filter((w) =>
       cohortIds.has(w.cohort_id),
     ),
     sessions: all("SELECT * FROM sessions ORDER BY starts_at").filter((s) =>
       cohortIds.has(s.cohort_id),
     ),
-    appointments: all("SELECT * FROM appointments ORDER BY starts_at").filter(
-      (a) =>
-        !instructor ||
-        a.staff_id === u.id ||
-        (a.contact_id && ids.has(a.contact_id)),
+    ...scopedAppointmentSnapshot(
+      u,
+      new Date(Date.now() - 14 * 86400000).toISOString(),
     ),
     serviceTypes,
     packages: packageRows().filter((p) => ids.has(p.contact_id)),
@@ -632,12 +661,15 @@ function fullState(u) {
     )
       .filter((x) => ids.has(x.contact_id))
       .map((x) => ({ ...x, answers: JSON.parse(x.answers) })),
-    sessionNotes: all("SELECT * FROM session_notes WHERE user_id=?", u.id),
     placements: all(
       "SELECT * FROM placement_results ORDER BY taken_on DESC",
     ).filter((x) => ids.has(x.contact_id)),
-    grades: all("SELECT * FROM grades ORDER BY taken_on, id"),
-    certificates: all("SELECT * FROM certificates"),
+    grades: all("SELECT * FROM grades ORDER BY taken_on, id").filter((g) =>
+      enrollmentIds.has(g.enrollment_id),
+    ),
+    certificates: all("SELECT * FROM certificates").filter((c) =>
+      enrollmentIds.has(c.enrollment_id),
+    ),
     mailConfigured: mailConfigured(),
     integrations: {
       chargily: chargilyConfigured(),
@@ -684,10 +716,6 @@ function fullState(u) {
         x.id,
       ).map((r) => r.user_id),
     })),
-    reminders: all(
-      "SELECT * FROM reminders WHERE sent_at >= ? ORDER BY id DESC",
-      new Date(Date.now() - 14 * 86400000).toISOString(),
-    ),
     trash:
       u.role === "admin"
         ? all(
@@ -1770,6 +1798,8 @@ write(
     const role = req.body.role;
     must(assignableRoles.includes(role), "Choose a valid staff role.");
     staffScope(req, u.role, role);
+    protectRegistryOwner(req.user, u.id);
+    protectRegistryOwnerRole(u.id, role);
     if (u.role === "admin" && role !== "admin")
       must(
         one("SELECT COUNT(*) n FROM users WHERE role='admin'").n > 1,
@@ -2253,6 +2283,7 @@ write("/api/contacts", ["admin", "admissions", "academic"], (req) => {
 });
 del("/api/contacts/:id", ["admin"], (req) => {
   const c = contactAccess(req.user, req.params.id);
+  protectAssociatedContactDelete(req.user, c.id);
   deleteContactRecords(c.id);
   audit(
     req.user.id,
@@ -2417,7 +2448,7 @@ del("/api/sessions/:id", ["admin", "academic"], (req) => {
 });
 
 // Calendar appointments (consultations, meetings, anything not tied to a group)
-function appointmentFields(b, existing = {}) {
+function appointmentFields(user, b, existing = {}) {
   const start = instant(b.starts_at ?? existing.starts_at, "Start time"),
     end = instant(b.ends_at ?? existing.ends_at, "End time");
   must(end > start, "The appointment must end after it starts.");
@@ -2426,7 +2457,13 @@ function appointmentFields(b, existing = {}) {
   const staffId = b.staff_id !== undefined ? b.staff_id : existing.staff_id;
   const packageId =
     b.package_id !== undefined ? b.package_id : existing.package_id;
-  const contact = contactId ? found("contacts", contactId, "Client") : null;
+  const staff = staffId ? found("users", staffId, "Staff member") : null;
+  must(
+    canAccessAppointment(user, { staff_id: staff?.id ?? null }),
+    "This appointment is not assigned to you.",
+    403,
+  );
+  const contact = contactId ? contactAccess(user, contactId) : null;
   let pack = null;
   if (packageId) {
     pack = found("packages", packageId, "Package");
@@ -2439,7 +2476,7 @@ function appointmentFields(b, existing = {}) {
     kind: text(b.kind ?? existing.kind ?? "Consultation", "Type", 60),
     title: text(b.title ?? existing.title, "Title", 150),
     contact_id: contact?.id ?? null,
-    staff_id: staffId ? found("users", staffId, "Staff member").id : null,
+    staff_id: staff?.id ?? null,
     package_id: pack?.id ?? null,
     starts_at: start,
     ends_at: end,
@@ -2470,11 +2507,13 @@ function meetingUrl(b, existing) {
   return existing.meeting_url || "";
 }
 /** The same person cannot be booked twice at the same time (unless forced). */
-function checkOverlap(values, ignoreId, force) {
+function checkOverlap(user, values, ignoreId, force) {
+  const title = (a) =>
+    a && canAccessAppointment(user, a) ? a.title : "another appointment";
   if (force || values.status === "Cancelled") return;
   if (values.contact_id) {
     const busy = one(
-      "SELECT a.title FROM appointments a WHERE a.contact_id=? AND a.id<>? AND a.status<>'Cancelled' AND a.starts_at<? AND a.ends_at>?",
+      "SELECT a.title,a.staff_id FROM appointments a WHERE a.contact_id=? AND a.id<>? AND a.status<>'Cancelled' AND a.starts_at<? AND a.ends_at>?",
       values.contact_id,
       ignoreId || 0,
       values.ends_at,
@@ -2482,7 +2521,7 @@ function checkOverlap(values, ignoreId, force) {
     );
     must(
       !busy,
-      `This client already has “${busy?.title}” at that time. Choose another time or confirm.`,
+      `This client already has “${title(busy)}” at that time. Choose another time or confirm.`,
       409,
       { overlap: true },
     );
@@ -2493,7 +2532,7 @@ function checkOverlap(values, ignoreId, force) {
     !/zoom|meet|jitsi|online|en ligne|whatsapp|téléphone|phone/i.test(room)
   ) {
     const taken = one(
-      "SELECT a.title FROM appointments a WHERE lower(a.location)=lower(?) AND a.id<>? AND a.status<>'Cancelled' AND a.starts_at<? AND a.ends_at>?",
+      "SELECT a.title,a.staff_id FROM appointments a WHERE lower(a.location)=lower(?) AND a.id<>? AND a.status<>'Cancelled' AND a.starts_at<? AND a.ends_at>?",
       room,
       ignoreId || 0,
       values.ends_at,
@@ -2501,14 +2540,14 @@ function checkOverlap(values, ignoreId, force) {
     );
     must(
       !taken,
-      `The room “${room}” is already used by “${taken?.title}” at that time. Choose another room or confirm.`,
+      `The room “${room}” is already used by “${title(taken)}” at that time. Choose another room or confirm.`,
       409,
       { overlap: true },
     );
   }
   if (!values.staff_id) return;
   const clash = one(
-    "SELECT a.title, a.starts_at FROM appointments a WHERE a.staff_id=? AND a.id<>? AND a.status<>'Cancelled' AND a.starts_at<? AND a.ends_at>?",
+    "SELECT a.title,a.staff_id FROM appointments a WHERE a.staff_id=? AND a.id<>? AND a.status<>'Cancelled' AND a.starts_at<? AND a.ends_at>?",
     values.staff_id,
     ignoreId || 0,
     values.ends_at,
@@ -2516,7 +2555,7 @@ function checkOverlap(values, ignoreId, force) {
   );
   must(
     !clash,
-    `This person already has “${clash?.title}” at that time. Choose another time or confirm the double booking.`,
+    `This person already has “${title(clash)}” at that time. Choose another time or confirm the double booking.`,
     409,
     { overlap: true },
   );
@@ -2532,7 +2571,7 @@ function checkOverlap(values, ignoreId, force) {
 }
 const calendarRoles = ["admin", "admissions", "academic", "instructor"];
 write("/api/appointments", calendarRoles, (req) => {
-  const values = appointmentFields(req.body);
+  const values = appointmentFields(req.user, req.body);
   const repeat = integer(req.body.repeat || 1, "Weekly repeats", 1, 26);
   const ids = [];
   for (let i = 0; i < repeat; i++) {
@@ -2542,7 +2581,7 @@ write("/api/appointments", calendarRoles, (req) => {
       starts_at: new Date(Date.parse(values.starts_at) + shift).toISOString(),
       ends_at: new Date(Date.parse(values.ends_at) + shift).toISOString(),
     };
-    checkOverlap(v, 0, req.body.allow_overlap);
+    checkOverlap(req.user, v, 0, req.body.allow_overlap);
     ids.push(insert("appointments", { ...v, created_at: now() }));
   }
   audit(
@@ -2557,9 +2596,9 @@ write(
   "/api/appointments/:id",
   calendarRoles,
   (req) => {
-    const a = found("appointments", req.params.id, "Appointment");
+    const a = appointmentAccess(req.user, req.params.id);
+    const values = appointmentFields(req.user, req.body, a);
     remember("appointments", a.id, req.user.id, "Appointment edited");
-    const values = appointmentFields(req.body, a);
     if (
       values.starts_at !== a.starts_at ||
       values.ends_at !== a.ends_at ||
@@ -2568,7 +2607,7 @@ write(
       values.location !== a.location ||
       (values.status !== "Cancelled" && a.status === "Cancelled")
     )
-      checkOverlap(values, a.id, req.body.allow_overlap);
+      checkOverlap(req.user, values, a.id, req.body.allow_overlap);
     run(
       "UPDATE appointments SET kind=?,title=?,contact_id=?,staff_id=?,package_id=?,starts_at=?,ends_at=?,location=?,notes=?,meeting_url=?,status=? WHERE id=?",
       ...Object.values(values),
@@ -2590,7 +2629,7 @@ write(
 );
 /** The client is in the waiting room (shown on the reception screen). */
 write("/api/appointments/:id/checkin", calendarRoles, (req) => {
-  const a = found("appointments", req.params.id, "Appointment");
+  const a = appointmentAccess(req.user, req.params.id);
   const arrived = req.body.arrived !== false;
   run(
     "UPDATE appointments SET checked_in_at=? WHERE id=?",
@@ -2606,7 +2645,7 @@ write("/api/appointments/:id/checkin", calendarRoles, (req) => {
   return { ok: true };
 });
 del("/api/appointments/:id", calendarRoles, (req) => {
-  const a = found("appointments", req.params.id, "Appointment");
+  const a = appointmentAccess(req.user, req.params.id);
   drop("DELETE FROM session_notes WHERE appointment_id=?", a.id);
   run("DELETE FROM reminders WHERE kind='appointment' AND ref_id=?", a.id);
   drop("DELETE FROM appointments WHERE id=?", a.id);
@@ -2835,6 +2874,7 @@ write(
   (req) => {
     const u = found("users", req.params.id, "Staff member");
     staffScope(req, u.role);
+    protectRegistryOwner(req.user, u.id);
     const b = req.body;
     const email =
       b.email != null ? staffEmail(b.email, u.id) || u.email : u.email;
@@ -2855,7 +2895,12 @@ write(
               .n > 1,
           "At least one active administrator must remain.",
         );
+      }
+      // A staff account must start with fresh authentication after either
+      // deactivation or reactivation, including older stored sessions/links.
+      if (!active || active !== u.active) {
         run("DELETE FROM auth_sessions WHERE user_id=?", u.id);
+        run("DELETE FROM password_resets WHERE user_id=?", u.id);
       }
       run("UPDATE users SET active=? WHERE id=?", active, u.id);
     }
@@ -2873,6 +2918,7 @@ write(
 write("/api/users/:id/password", ["admin", "manager"], (req) => {
   const u = found("users", req.params.id, "Staff member");
   staffScope(req, u.role);
+  protectRegistryOwner(req.user, u.id);
   must(
     !u.email.endsWith("@no-login.local"),
     "Add a real email for this person first so they can sign in.",
@@ -2894,6 +2940,7 @@ write("/api/users/:id/password", ["admin", "manager"], (req) => {
 });
 del("/api/users/:id", ["admin"], (req) => {
   const u = found("users", req.params.id, "Staff member");
+  protectRegistryOwner(req.user, u.id);
   must(u.id !== req.user.id, "You cannot delete your own account.");
   must(
     u.role !== "admin" ||
@@ -2904,6 +2951,7 @@ del("/api/users/:id", ["admin"], (req) => {
     "At least one active administrator must remain.",
   );
   run("DELETE FROM auth_sessions WHERE user_id=?", u.id);
+  run("DELETE FROM password_resets WHERE user_id=?", u.id);
   run("DELETE FROM saved_views WHERE user_id=?", u.id);
   run("DELETE FROM idempotency WHERE user_id=?", u.id);
   run("UPDATE cohorts SET instructor_id=NULL WHERE instructor_id=?", u.id);
@@ -2968,6 +3016,7 @@ write(
 
 // Clean start: remove every sample record, keep leads that came from Google/n8n.
 write("/api/admin/clean-start", ["admin"], (req) => {
+  protectRegistryBackupOrReset(req.user);
   must(
     req.body.confirm === "DELETE",
     "Type DELETE to confirm that all sample data should be removed.",
@@ -2990,6 +3039,7 @@ write("/api/admin/import-workbook", ["admin"], (req) => {
     "This file has no Contacts sheet.",
   );
   if (replace) {
+    protectRegistryBackupOrReset(req.user);
     cleanStart(req.user.id);
     // The demo sign-in address becomes the academy's own.
     if (
@@ -3247,7 +3297,8 @@ write("/api/trash/:id/restore", ["admin"], (req) => {
             "documents",
             "drafts",
             "attendance",
-            "appointments",
+            // Appointments are not leaves: session_notes refers to their ID.
+            // Reusing a different ID could attach a restored note to another client.
             "flag_resolutions",
             "message_templates",
             "waitlists",
@@ -3258,6 +3309,14 @@ write("/api/trash/:id/restore", ["admin"], (req) => {
           insert(table, rest);
         }
       } catch (error) {
+        if (
+          table === "appointments" &&
+          error.message.includes("appointments.id")
+        )
+          throw new ApiError(
+            409,
+            "This item cannot be restored safely because another appointment uses its original number. It remains in the trash.",
+          );
         throw new ApiError(
           409,
           /UNIQUE/.test(error.message)
@@ -3292,10 +3351,21 @@ write(
 app.get("/api/admin/backup", async (req, res, next) => {
   try {
     allow(req, ["admin"]);
+    protectRegistryBackupOrReset(req.user);
     const folder = await mkdtemp(join(tmpdir(), "luminol-backup-"));
     const file = join(folder, "backup.sqlite");
     try {
       db.exec(`VACUUM INTO '${file.replaceAll("'", "''")}'`);
+      // A recovery copy restores business data, never old login sessions.
+      // Scrub the exported database only; active users remain signed in.
+      const copy = new DatabaseSync(file);
+      try {
+        copy.exec(
+          "PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; DELETE FROM auth_sessions;",
+        );
+      } finally {
+        copy.close();
+      }
       const bytes = await readFile(file);
       res.setHeader(
         "Content-Disposition",
@@ -3587,7 +3657,7 @@ write(
     must(["appointment", "payment"].includes(kind), "Invalid reminder.");
     const row =
       kind === "appointment"
-        ? found("appointments", req.body.ref_id, "Appointment")
+        ? appointmentAccess(req.user, req.body.ref_id)
         : found("charges", req.body.ref_id, "Charge");
     const id = insert("reminders", {
       kind,
@@ -3656,6 +3726,7 @@ write("/api/account/2fa/disable", allStaff, (req) => {
 });
 write("/api/users/:id/2fa/reset", ["admin"], (req) => {
   const u = found("users", req.params.id, "Staff member");
+  protectRegistryOwner(req.user, u.id);
   run("UPDATE users SET totp_enabled=0, totp_secret='' WHERE id=?", u.id);
   audit(
     req.user.id,
@@ -3758,7 +3829,7 @@ write("/api/contacts/:id/intake", psyRoles, (req) => {
   return { ok: true };
 });
 write("/api/appointments/:id/note", psyRoles, (req) => {
-  const a = found("appointments", req.params.id, "Appointment");
+  const a = appointmentAccess(req.user, req.params.id);
   const prev = one("SELECT * FROM session_notes WHERE appointment_id=?", a.id);
   must(
     !prev || prev.user_id === req.user.id,
@@ -3831,6 +3902,7 @@ write("/api/placement", teachRoles, (req) => {
 });
 del("/api/placement/:id", teachRoles, (req) => {
   const p = found("placement_results", req.params.id, "Result");
+  contactAccess(req.user, p.contact_id);
   drop("DELETE FROM placement_results WHERE id=?", p.id);
   return { ok: true };
 });
@@ -3898,6 +3970,8 @@ write("/api/grades/bulk", teachRoles, (req) => {
 });
 del("/api/grades/:id", teachRoles, (req) => {
   const g = found("grades", req.params.id, "Mark");
+  const e = found("enrollments", g.enrollment_id, "Enrollment");
+  cohortAccess(req.user, e.cohort_id);
   drop("DELETE FROM grades WHERE id=?", g.id);
   return { ok: true };
 });
@@ -3960,6 +4034,7 @@ write(
   ["admin", "academic", "admissions", "instructor"],
   (req) => {
     const e = found("enrollments", req.params.id, "Enrollment");
+    cohortAccess(req.user, e.cohort_id);
     must(e.status === "Completed", "Complete the course first.");
     const existing = one(
       "SELECT * FROM certificates WHERE enrollment_id=?",
@@ -4126,6 +4201,14 @@ app.post("/api/whatsapp/send", async (req, res, next) => {
   try {
     allow(req, ["admin", "admissions", "academic", "instructor", "finance"]);
     const c = contactAccess(req.user, req.body.contact_id);
+    if (req.body.kind === "appointment") {
+      const a = appointmentAccess(req.user, req.body.ref_id);
+      must(
+        a.contact_id === c.id,
+        "This appointment belongs to another contact.",
+        403,
+      );
+    }
     must(
       c.consent,
       "Communication consent is required before sending a message.",
@@ -4420,9 +4503,12 @@ write("/api/contacts/:id/merge", ["admin"], (req) => {
   const keep = found("contacts", req.params.id, "Client");
   const from = found("contacts", req.body.from_id, "Client");
   must(keep.id !== from.id, "Choose two different clients.");
+  prepareContactMerge(keep.id, from.id);
   const tables = all(
     "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-  ).map((t) => t.name);
+  )
+    .map((t) => t.name)
+    .filter((table) => table !== "crm_portal_contact_references");
   for (const table of tables)
     for (const fk of all(`PRAGMA foreign_key_list("${table}")`))
       if (fk.table === "contacts") {

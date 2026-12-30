@@ -437,6 +437,18 @@ export function initializeDatabase() {
         "system",
       );
     });
+  // Bind only the explicitly configured, existing active director. Once bound,
+  // a changed or removed configuration cannot transfer the owner privilege.
+  const ownerId = process.env.CRM_OWNER_USER_ID || "";
+  if (
+    /^[1-9][0-9]{0,15}$/.test(ownerId) &&
+    Number.isSafeInteger(Number(ownerId))
+  )
+    run(
+      "INSERT OR IGNORE INTO portal_registry_owner(singleton,user_id,bound_at) SELECT 1,id,? FROM users WHERE id=? AND role='admin' AND active=1",
+      now(),
+      Number(ownerId),
+    );
 }
 if (!isHosted) initializeDatabase();
 

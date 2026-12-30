@@ -614,9 +614,10 @@ export function importWorkbook(sheets, me) {
     bump("tasks");
   }
 
-  // Website/Google leads already present as contacts are marked as handled.
+  // This legacy reconciliation must never bypass individual website v2 review.
+  // V2 remains pending even when an imported contact has the same phone.
   for (const lead of all(
-    "SELECT id, phone FROM incoming_inquiries WHERE status='Pending'",
+    "SELECT id, phone FROM incoming_inquiries WHERE status='Pending' AND contract_version=1",
   )) {
     const p = phone(lead.phone);
     if (p && byPhone.has(p))
@@ -634,3 +635,4 @@ function cohortDate(cohort) {
     ""
   );
 }
+
