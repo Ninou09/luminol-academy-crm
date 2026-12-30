@@ -521,8 +521,76 @@ test("a consultation booked by the secretary shows the client to the specialist"
     amel,
   );
   assert.equal(client.status, 200, JSON.stringify(client.json));
-  const start = new Date(Date.now() + 3 * 86400000);
-  start.setUTCHours(9, 0, 0, 0);
+  // This scenario tests visibility, not scheduling conflicts. Select a
+  // free slot inside the fixture's actual working hours instead of assuming
+  // that three days from today is a working day.
+  const dayFormatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: st.settings.timezone,
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const previous = await state();
+  const hours = previous.staffHours.filter((h) => h.user_id === sarah.id);
+  const busy = [
+    ...previous.appointments.filter(
+      (a) => a.staff_id === sarah.id && a.status !== "Cancelled",
+    ),
+    ...previous.sessions.filter(
+      (a) =>
+        a.status === "Scheduled" &&
+        previous.cohorts.some(
+          (c) => c.id === a.cohort_id && c.instructor_id === sarah.id,
+        ),
+    ),
+  ];
+  let start;
+  const firstDay = new Date(Date.now() + 3 * 86400000);
+  firstDay.setUTCHours(0, 0, 0, 0);
+  for (let offset = 0; offset < 14 * 48 && !start; offset++) {
+    const candidate = new Date(firstDay.getTime() + offset * 1800000);
+    const parts = Object.fromEntries(
+      dayFormatter
+        .formatToParts(candidate)
+        .map((part) => [part.type, part.value]),
+    );
+    const minute = Number(parts.hour) * 60 + Number(parts.minute);
+    const end = candidate.getTime() + 3600000;
+    if (
+      hours.length &&
+      !hours.some(
+        (h) =>
+          h.weekday === weekdays.indexOf(parts.weekday) &&
+          h.start_min <= minute &&
+          h.end_min >= minute + 60,
+      )
+    )
+      continue;
+    if (
+      busy.some(
+        (a) =>
+          Date.parse(a.starts_at) < end &&
+          Date.parse(a.ends_at) > candidate.getTime(),
+      )
+    )
+      continue;
+    const localDay = new Intl.DateTimeFormat("en-CA", {
+      timeZone: st.settings.timezone,
+    }).format(candidate);
+    if (
+      previous.timeOff.some(
+        (o) =>
+          o.user_id === sarah.id &&
+          o.start_date <= localDay &&
+          o.end_date >= localDay,
+      )
+    )
+      continue;
+    start = candidate;
+  }
+  assert.ok(start, "fixture should expose a free consultation slot");
   const appt = await request(
     "/appointments",
     {

@@ -1,7 +1,7 @@
-import { get, put, list, del } from "@vercel/blob";
+import * as blobClient from "@vercel/blob";
 
 /** The database blob is private; its URL is never exposed to the browser. */
-export function createBlobSnapshotStore() {
+export function createBlobSnapshotStore(blob = blobClient) {
   const environment =
     process.env.VERCEL_ENV === "production"
       ? "production"
@@ -9,7 +9,7 @@ export function createBlobSnapshotStore() {
   const pathname = `luminol-crm/${environment}/workspace.sqlite`;
   return {
     async read() {
-      const result = await get(pathname, {
+      const result = await blob.get(pathname, {
         access: "private",
         useCache: false,
       });
@@ -23,25 +23,42 @@ export function createBlobSnapshotStore() {
     },
     /** One private copy per day, the last 30 days are kept. */
     async backup(bytes, day) {
-      await put(`luminol-crm/${environment}/backups/${day}.sqlite`, bytes, {
-        access: "private",
-        contentType: "application/vnd.sqlite3",
-        addRandomSuffix: false,
-        allowOverwrite: true,
-      });
-      const { blobs } = await list({
+      const backupPath = `luminol-crm/${environment}/backups/${day}.sqlite`;
+      const contentType = "application/vnd.sqlite3";
+      try {
+        await blob.put(backupPath, bytes, {
+          access: "private",
+          contentType,
+          addRandomSuffix: false,
+          allowOverwrite: false,
+        });
+      } catch (error) {
+        // A previous copy may have succeeded before confirmation was saved.
+        // Never overwrite that daily restore point with a later request.
+        const existing = await blob.head(backupPath).catch(() => null);
+        if (
+          existing?.pathname !== backupPath ||
+          existing.contentType !== contentType ||
+          !Number.isSafeInteger(existing.size) ||
+          existing.size < 512 ||
+          existing.size > 64 * 1024 * 1024 ||
+          !existing.etag
+        )
+          throw error;
+      }
+      const { blobs } = await blob.list({
         prefix: `luminol-crm/${environment}/backups/`,
       });
       const old = blobs
         .map((b) => b.pathname)
         .sort()
         .slice(0, -30);
-      if (old.length) await del(old);
+      if (old.length) await blob.del(old);
     },
     async write(bytes, etag) {
       // The first create must not overwrite a concurrent first initialization.
       // Later saves compare ETags, preventing lost updates across function instances.
-      return put(pathname, bytes, {
+      return blob.put(pathname, bytes, {
         access: "private",
         contentType: "application/vnd.sqlite3",
         addRandomSuffix: false,

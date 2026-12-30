@@ -45,6 +45,35 @@ export function n8nConnection() {
     ).value,
   };
 }
+// Read-only local review workload. Only pending inquiries count, independently
+// from delivery or transport state. Existing task writes store canonical UTC
+// instants; unexpected historical timestamps are a reconciliation case.
+export function inquiryReviewQueue(checkedAt) {
+  if (
+    typeof checkedAt !== "string" ||
+    !Number.isFinite(Date.parse(checkedAt)) ||
+    new Date(checkedAt).toISOString() !== checkedAt
+  )
+    throw new Error("Invalid inquiry review snapshot time.");
+  return one(
+    `WITH queue AS (
+       SELECT CASE
+         WHEN t.id IS NULL OR t.status IS NOT 'Open' OR t.due_at IS NULL
+           OR strftime('%Y-%m-%dT%H:%M:%fZ',t.due_at) IS NOT t.due_at THEN 'reconcile'
+         WHEN t.due_at <= ? THEN 'due'
+         ELSE 'scheduled'
+       END AS bucket
+       FROM incoming_inquiries i LEFT JOIN tasks t ON t.id=i.task_id
+       WHERE i.status='Pending'
+     )
+     SELECT COUNT(*) AS pending,
+       COUNT(CASE WHEN bucket='due' THEN 1 END) AS due,
+       COUNT(CASE WHEN bucket='scheduled' THEN 1 END) AS scheduled,
+       COUNT(CASE WHEN bucket='reconcile' THEN 1 END) AS needsReconciliation
+     FROM queue`,
+    checkedAt,
+  );
+}
 function authenticate(req) {
   const expected = process.env.N8N_INTAKE_TOKEN || "";
   requireValue(
@@ -107,14 +136,189 @@ function payload(body) {
     submitted_at: new Date(submitted).toISOString(),
   };
 }
+const v2Fields = new Set([
+  "contract_version",
+  "external_id",
+  "name",
+  "email",
+  "phone",
+  "language",
+  "consent",
+  "consent_scope",
+  "preferred_contact",
+  "service_type",
+  "course_interest",
+  "source",
+  "campaign",
+  "submitted_at",
+  "programme_slug",
+  "waitlist_role",
+  "delivery_preference",
+]);
+function v2Payload(body) {
+  requireValue(
+    body && typeof body === "object" && !Array.isArray(body),
+    "An inquiry object is required.",
+  );
+  requireValue(
+    Buffer.byteLength(JSON.stringify(body)) <= 8192,
+    "Inquiry payload is too large.",
+    413,
+  );
+  requireValue(
+    Object.keys(body).every((key) => v2Fields.has(key)),
+    "Unsupported v2 inquiry field.",
+  );
+  for (const key of [
+    "external_id",
+    "name",
+    "email",
+    "phone",
+    "language",
+    "consent_scope",
+    "preferred_contact",
+    "service_type",
+    "course_interest",
+    "source",
+    "campaign",
+    "submitted_at",
+  ]) {
+    requireValue(typeof body[key] === "string", `Check ${key}.`);
+  }
+  requireValue(body.contract_version === 2, "Unsupported intake contract.");
+  requireValue(
+    body.consent === true && body.consent_scope === "ENQUIRY_REPLY_ONLY",
+    "Reply-only enquiry consent is required.",
+  );
+  requireValue(
+    ["العربية", "English", "Français"].includes(body.language),
+    "Unsupported inquiry language.",
+  );
+  requireValue(
+    ["website", "website-waitlist"].includes(body.source) &&
+      body.campaign === "",
+    "Unsupported source or campaign.",
+  );
+  requireValue(
+    ["EMAIL", "PHONE", "WHATSAPP"].includes(body.preferred_contact),
+    "Choose a preferred reply method.",
+  );
+  const email = field(body.email, "Email", 254).toLowerCase();
+  const phone = field(body.phone, "Phone", 40);
+  requireValue(
+    !email || emailPattern.test(email),
+    "Enter a valid email address.",
+  );
+  requireValue(
+    !phone || /^\+[1-9]\d{7,14}$/.test(phone),
+    "Use a canonical international phone number.",
+  );
+  requireValue(
+    body.preferred_contact === "EMAIL" ? !!email : !!phone,
+    "A valid preferred contact is required.",
+  );
+  const waitlist = body.source === "website-waitlist";
+  requireValue(
+    waitlist || (body.preferred_contact === "EMAIL" ? !phone : !email),
+    "Only the selected contact channel may be supplied for an ordinary enquiry.",
+  );
+  const optional = (key, valid) => {
+    if (!Object.hasOwn(body, key)) return "";
+    requireValue(
+      typeof body[key] === "string" && valid(body[key]),
+      `Check ${key}.`,
+    );
+    return body[key];
+  };
+  const programmeSlug = optional(
+    "programme_slug",
+    (value) => value.length <= 96 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value),
+  );
+  const waitlistRole = optional("waitlist_role", (value) =>
+    ["PSYCHOLOGIST", "PRACTITIONER"].includes(value),
+  );
+  const deliveryPreference = optional("delivery_preference", (value) =>
+    ["IN_PERSON", "ONLINE", "FLEXIBLE", "NOT_SURE"].includes(value),
+  );
+  requireValue(
+    !waitlist || (programmeSlug && waitlistRole && deliveryPreference && phone),
+    "Waitlist needs an explicit role, format, programme and phone.",
+  );
+  requireValue(
+    waitlist || !waitlistRole,
+    "Waitlist role requires a waitlist enquiry.",
+  );
+  const submitted = field(body.submitted_at, "Submission time", 40, true);
+  requireValue(
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z$/.test(submitted) &&
+      Number.isFinite(Date.parse(submitted)),
+    "A valid UTC submission time is required.",
+  );
+  const submittedAt = new Date(submitted).toISOString();
+  requireValue(
+    submittedAt.slice(0, 16) === submitted.slice(0, 16) &&
+      (submitted.length === 17 ||
+        submittedAt.slice(0, 19) === submitted.slice(0, 19)),
+    "A valid UTC submission time is required.",
+  );
+  return {
+    contract_version: 2,
+    external_id: field(body.external_id, "External ID", 150, true),
+    name: field(body.name, "Name", 100, true),
+    email,
+    phone,
+    language: body.language,
+    consent: 1,
+    consent_scope: body.consent_scope,
+    preferred_contact: body.preferred_contact,
+    service_type: field(body.service_type, "Service", 80, true),
+    course_interest: field(body.course_interest, "Course interest", 180),
+    source: body.source,
+    campaign: "",
+    submitted_at: submittedAt,
+    programme_slug: programmeSlug,
+    waitlist_role: waitlistRole,
+    delivery_preference: deliveryPreference,
+  };
+}
+
+function intakePayload(body) {
+  if (body && Object.hasOwn(body, "contract_version")) {
+    if (body.contract_version === 2) return v2Payload(body);
+    requireValue(body.contract_version === 1, "Unsupported intake contract.");
+  }
+  // Existing clients may include old integration metadata. Preserve their
+  // canonical bytes and receipt shape, but never silently downgrade v2 fields.
+  requireValue(
+    !body ||
+      ![
+        "consent_scope",
+        "preferred_contact",
+        "programme_slug",
+        "waitlist_role",
+        "delivery_preference",
+      ].some((key) => Object.hasOwn(body, key)),
+    "Use intake contract v2 for these fields.",
+  );
+  return payload(body);
+}
+
+function intakeReceipt(values, fields) {
+  return values.contract_version === 2
+    ? { contract_version: 2, ...fields }
+    : fields;
+}
+
 function intakeOwner() {
   const configured = process.env.N8N_INTAKE_OWNER_ID;
   const owner = configured
     ? one(
-        "SELECT id FROM users WHERE id=? AND role IN ('admin','admissions')",
+        "SELECT id FROM users WHERE id=? AND role IN ('admin','admissions') AND active=1",
         Number(configured),
       )
-    : one("SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1");
+    : one(
+        "SELECT id FROM users WHERE role='admin' AND active=1 ORDER BY id LIMIT 1",
+      );
   requireValue(
     owner,
     "Choose an administrator or admissions owner for n8n intake.",
@@ -128,7 +332,7 @@ export function installN8nIntake(app) {
   app.post("/api/integrations/n8n/inquiries", (req, res, next) => {
     try {
       authenticate(req);
-      const values = payload(req.body);
+      const values = intakePayload(req.body);
       const fingerprint = createHash("sha256")
         .update(JSON.stringify(values))
         .digest("hex");
@@ -139,17 +343,24 @@ export function installN8nIntake(app) {
         );
         if (previous) {
           requireValue(
-            previous.fingerprint === fingerprint,
+            previous.contract_version === (values.contract_version ?? 1) &&
+              previous.fingerprint === fingerprint,
             "This source inquiry already exists with different data. Review it in the CRM.",
             409,
           );
-          return {
+          if (values.contract_version === 2)
+            requireValue(
+              Number.isInteger(previous.task_id) && previous.task_id > 0,
+              "The original review task is no longer available. Review the existing inquiry.",
+              409,
+            );
+          return intakeReceipt(values, {
             ok: true,
             external_id: previous.external_id,
             intake_id: previous.id,
             task_id: previous.task_id,
             replayed: true,
-          };
+          });
         }
         const owner = intakeOwner();
         const id = insert("incoming_inquiries", {
@@ -183,13 +394,13 @@ export function installN8nIntake(app) {
           "admissions",
           "internal",
         );
-        return {
+        return intakeReceipt(values, {
           ok: true,
           external_id: values.external_id,
           intake_id: id,
           task_id: task,
           replayed: false,
-        };
+        });
       });
       res.json(result);
     } catch (error) {
@@ -202,7 +413,23 @@ export function incomingInquiries(user) {
   return ["admin", "admissions", "manager"].includes(user.role)
     ? all(
         "SELECT * FROM incoming_inquiries WHERE status='Pending' ORDER BY received_at DESC",
-      ).map(({ fingerprint, review_fingerprint, ...row }) => row)
+      ).map(({ fingerprint, review_fingerprint, ...row }) => {
+        if (row.contract_version !== 2 || user.role === "manager") return row;
+        const { emailMatch, phoneMatches } = matchingContacts(
+          row.email,
+          row.phone,
+        );
+        return {
+          ...row,
+          candidate_contact_ids: [
+            ...new Set(
+              [emailMatch, ...phoneMatches]
+                .filter(Boolean)
+                .map((contact) => contact.id),
+            ),
+          ],
+        };
+      })
     : [];
 }
 
@@ -228,20 +455,78 @@ function matchProgram(text) {
   );
 }
 
+function matchingContacts(email, phone) {
+  const emailMatch = email
+    ? one("SELECT * FROM contacts WHERE email=? COLLATE NOCASE", email)
+    : null;
+  const phoneMatches = phone
+    ? all("SELECT * FROM contacts WHERE phone<>''").filter((contact) => {
+        try {
+          return normalizePhone(contact.phone) === phone;
+        } catch {
+          return false;
+        }
+      })
+    : [];
+  return { emailMatch, phoneMatches };
+}
+
+function v2ReviewAssignment(incoming, options) {
+  requireValue(
+    options.email == null ||
+      field(options.email, "Email", 254).toLowerCase() === incoming.email,
+    "Do not replace an enquiry's submitted reply address in this review.",
+  );
+  const numberOrNull = (value, label) => {
+    if (value == null || value === "") return null;
+    requireValue(
+      typeof value === "number" ||
+        (typeof value === "string" && /^\d+$/.test(value)),
+      `Choose a valid ${label}.`,
+    );
+    const id = Number(value);
+    requireValue(
+      Number.isSafeInteger(id) && id > 0,
+      `Choose a valid ${label}.`,
+    );
+    return id;
+  };
+  return {
+    program: numberOrNull(options.program_id, "programme"),
+    owner: numberOrNull(options.owner_id ?? incoming.owner_id, "advisor"),
+    contact: numberOrNull(options.contact_id, "contact"),
+    email: incoming.email,
+    serviceType:
+      field(options.service_type, "Request type", 80) || incoming.service_type,
+    interest:
+      field(options.interest, "Interest", 180) ||
+      incoming.course_interest ||
+      incoming.service_type,
+  };
+}
+const v2ReviewFingerprint = (assignment) =>
+  createHash("sha256").update(JSON.stringify(assignment)).digest("hex");
+
 /**
  * Turn one incoming lead into a contact + inquiry. A program is optional:
  * consultations and courses that are not in the catalogue keep their
  * free-text interest. Must run inside a transaction.
  */
 export function convertIncoming(user, incoming, options = {}) {
-  const programId = Number(options.program_id) || null;
+  const v2 = incoming.contract_version === 2;
+  const assignment = v2 ? v2ReviewAssignment(incoming, options) : null;
+  const programId = v2
+    ? assignment.program
+    : Number(options.program_id) || null;
   const program = programId
     ? one("SELECT * FROM programs WHERE id=?", programId)
-    : matchProgram(incoming.course_interest);
+    : v2
+      ? null
+      : matchProgram(incoming.course_interest);
   requireValue(!programId || program, "Program not found.", 404);
   const owner = one(
     "SELECT * FROM users WHERE id=? AND role IN ('admin','admissions') AND active=1",
-    Number(options.owner_id || incoming.owner_id),
+    v2 ? assignment.owner : Number(options.owner_id || incoming.owner_id),
   );
   requireValue(owner, "Choose an admissions advisor.");
   const email = field(
@@ -253,26 +538,17 @@ export function convertIncoming(user, incoming, options = {}) {
     !email || emailPattern.test(email),
     "Enter a valid email address.",
   );
-  const serviceType =
-    field(options.service_type, "Request type", 80) ||
-    guessServiceType(`${incoming.service_type} ${incoming.course_interest}`);
-  const interest =
-    field(options.interest, "Interest", 180) ||
-    incoming.course_interest ||
-    program?.name ||
-    "";
-  const emailMatch = email
-    ? one("SELECT * FROM contacts WHERE email=? COLLATE NOCASE", email)
-    : null;
-  const phoneMatches = incoming.phone
-    ? all("SELECT * FROM contacts WHERE phone<>''").filter((c) => {
-        try {
-          return normalizePhone(c.phone) === incoming.phone;
-        } catch {
-          return false;
-        }
-      })
-    : [];
+  const serviceType = v2
+    ? assignment.serviceType
+    : field(options.service_type, "Request type", 80) ||
+      guessServiceType(`${incoming.service_type} ${incoming.course_interest}`);
+  const interest = v2
+    ? assignment.interest
+    : field(options.interest, "Interest", 180) ||
+      incoming.course_interest ||
+      program?.name ||
+      "";
+  const { emailMatch, phoneMatches } = matchingContacts(email, incoming.phone);
   requireValue(
     phoneMatches.length <= 1,
     "Several contacts match this phone. Resolve duplicates before importing.",
@@ -285,6 +561,17 @@ export function convertIncoming(user, incoming, options = {}) {
     409,
   );
   let contact = emailMatch || phoneMatch;
+  if (v2) {
+    // Candidate matching is advisory. Admission staff must explicitly confirm
+    // the single match; never silently link a client's records by phone/email.
+    requireValue(
+      contact ? assignment.contact === contact.id : assignment.contact === null,
+      contact
+        ? "Confirm the matching contact explicitly before accepting this enquiry."
+        : "The selected contact does not match this enquiry. Refresh and review.",
+      409,
+    );
+  }
   if (!contact) {
     requireValue(
       email || incoming.phone,
@@ -295,18 +582,20 @@ export function convertIncoming(user, incoming, options = {}) {
       email,
       phone: incoming.phone,
       language: incoming.language,
-      consent: incoming.consent,
+      consent: v2 ? 0 : incoming.consent,
       guardian: "",
       created_at: now(),
     });
     contact = one("SELECT * FROM contacts WHERE id=?", id);
   }
-  let opportunity = one(
-    `SELECT * FROM opportunities WHERE contact_id=? AND stage NOT IN ('Lost','Nurture')
+  let opportunity = v2
+    ? null
+    : one(
+        `SELECT * FROM opportunities WHERE contact_id=? AND stage NOT IN ('Lost','Nurture')
      AND ${program ? "program_id=?" : "program_id IS NULL AND interest=?"} ORDER BY id DESC LIMIT 1`,
-    contact.id,
-    program ? program.id : interest,
-  );
+        contact.id,
+        program ? program.id : interest,
+      );
   if (!opportunity) {
     const id = insert("opportunities", {
       contact_id: contact.id,
@@ -325,11 +614,17 @@ export function convertIncoming(user, incoming, options = {}) {
     });
     opportunity = one("SELECT * FROM opportunities WHERE id=?", id);
   }
-  const reviewFingerprint = createHash("sha256")
-    .update(
-      JSON.stringify({ program: program?.id ?? null, owner: owner.id, email }),
-    )
-    .digest("hex");
+  const reviewFingerprint = v2
+    ? v2ReviewFingerprint(assignment)
+    : createHash("sha256")
+        .update(
+          JSON.stringify({
+            program: program?.id ?? null,
+            owner: owner.id,
+            email,
+          }),
+        )
+        .digest("hex");
   run(
     "UPDATE incoming_inquiries SET opportunity_id=?,review_fingerprint=?,status='Converted',version=version+1 WHERE id=?",
     opportunity.id,
@@ -345,13 +640,15 @@ export function convertIncoming(user, incoming, options = {}) {
     "SELECT id FROM tasks WHERE contact_id=? AND status='Open' LIMIT 1",
     contact.id,
   );
-  if (!existingTask && opportunity.stage !== "Enrolled")
+  if (v2 || (!existingTask && opportunity.stage !== "Enrolled"))
     insert("tasks", {
       contact_id: contact.id,
       owner_id: opportunity.owner_id,
-      title: contact.consent
-        ? "Make first contact"
-        : "Review communication consent",
+      title: v2
+        ? `Reply to enquiry #${incoming.id} (${incoming.preferred_contact}; enquiry only)`
+        : contact.consent
+          ? "Make first contact"
+          : "Review communication consent",
       due_at: new Date(Date.now() + 86400000).toISOString(),
       priority: "Normal",
       status: "Open",
@@ -389,6 +686,15 @@ export function installN8nReview(app) {
         for (const incoming of all(
           "SELECT * FROM incoming_inquiries WHERE status='Pending' ORDER BY id",
         )) {
+          // V2 consent and possible client matches require deliberate review.
+          if (incoming.contract_version === 2) {
+            skipped.push({
+              id: incoming.id,
+              name: incoming.name,
+              error: "Website v2 enquiries require individual review.",
+            });
+            continue;
+          }
           // Each lead is isolated so one duplicate does not block the rest.
           db.exec("SAVEPOINT lead");
           try {
@@ -470,15 +776,18 @@ export function installN8nReview(app) {
             "Email",
             254,
           ).toLowerCase();
-          const fingerprint = createHash("sha256")
-            .update(
-              JSON.stringify({
-                program: Number(req.body.program_id) || null,
-                owner: Number(req.body.owner_id),
-                email,
-              }),
-            )
-            .digest("hex");
+          const fingerprint =
+            incoming.contract_version === 2
+              ? v2ReviewFingerprint(v2ReviewAssignment(incoming, req.body))
+              : createHash("sha256")
+                  .update(
+                    JSON.stringify({
+                      program: Number(req.body.program_id) || null,
+                      owner: Number(req.body.owner_id),
+                      email,
+                    }),
+                  )
+                  .digest("hex");
           requireValue(
             previous && incoming.review_fingerprint === fingerprint,
             "This inquiry was already reviewed with a different assignment.",
@@ -519,3 +828,4 @@ export function installN8nReview(app) {
     }
   });
 }
+

@@ -26,6 +26,10 @@ import {
   Cake,
   FileDown,
 } from "lucide-react";
+import {
+  LocalPaymentReviewDetails,
+  OwnerPaymentReviewGuidance,
+} from "./payment-review-details";
 import { useApp } from "./context";
 import {
   ClientCardTools,
@@ -51,9 +55,11 @@ import {
 export default function Profile({
   id,
   onClose,
+  initialTab,
 }: {
   id: number;
   onClose: () => void;
+  initialTab?: "Payments";
 }) {
   const {
     data,
@@ -152,7 +158,9 @@ export default function Profile({
   const appointments = (data.appointments || []).filter(
     (a) => a.contact_id === id,
   );
-  const [tab, setTab] = useState("Overview");
+  const [tab, setTab] = useState(
+    initialTab === "Payments" && data.permissions.finance ? "Payments" : "Overview",
+  );
   const enrollments = data.enrollments.filter((e) => e.contact_id === id);
   const opportunities = data.opportunities.filter((o) => o.contact_id === id);
   const charges = data.charges.filter((ch) => ch.contact_id === id);
@@ -789,8 +797,9 @@ export default function Profile({
             )}
           </>
         )}
-        {tab === "Payments" && (
+        {tab === "Payments" && data.permissions.finance && (
           <>
+            {initialTab === "Payments" && <OwnerPaymentReviewGuidance />}
             <div className="section-label">
               <h3>{t("Payment history")}</h3>
               {data.permissions.editFinance && (
@@ -824,6 +833,9 @@ export default function Profile({
                     )}
                   </Badge>
                 </div>
+                {initialTab === "Payments" && data.permissions.ownerRegistry && (
+                  <LocalPaymentReviewDetails contactId={id} chargeId={ch.id} />
+                )}
                 <div className="profile-stat-strip">
                   <div>
                     <small>{t("Amount")}</small>

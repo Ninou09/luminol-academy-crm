@@ -1693,6 +1693,50 @@ export function BranchesAccessPanel() {
 }
 
 // 12. System status --------------------------------------------------------------
+export function InquiryReviewQueueStatus({
+  queue,
+  checkedAt,
+}: {
+  queue?: Row;
+  checkedAt?: string;
+}) {
+  const { t, date, time, data } = useApp();
+  if (!data.permissions.admin) return null;
+  const cards = [
+    ["Pending CRM inquiries", queue?.pending],
+    ["Review task due now or overdue", queue?.due],
+    ["Review task scheduled for later", queue?.scheduled],
+    ["Missing, closed or invalid review task", queue?.needsReconciliation],
+  ];
+  return (
+    <Panel
+      title="CRM inquiry review queue"
+      subtitle="These are local inquiries awaiting review, not delivery attempts or failed access decisions. Check Admissions to reconcile the records."
+    >
+      <div className="status-grid" aria-live="polite">
+        {cards.map(([label, count]) => (
+          <div className="status-card" key={label}>
+            <small>{t(label)}</small>
+            <strong>
+              {typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? (
+                <bdi>{count}</bdi>
+              ) : (
+                t("Unavailable")
+              )}
+            </strong>
+          </div>
+        ))}
+      </div>
+      <p className="form-hint padded-hint">
+        {t("Snapshot checked at")}: {checkedAt && Number.isFinite(Date.parse(checkedAt)) ? (
+          <bdi>{date(checkedAt, { day: "numeric", month: "short", year: "numeric" })} {time(checkedAt)}</bdi>
+        ) : (
+          t("Unavailable")
+        )}
+      </p>
+    </Panel>
+  );
+}
 export function StatusPanel() {
   const { t, date, time, toast } = useApp();
   const [s, setS] = useState<Row | null>(null);
@@ -1779,6 +1823,7 @@ export function StatusPanel() {
           </div>
         </dl>
       </Panel>
+      <InquiryReviewQueueStatus queue={s.inquiryReviewQueue} checkedAt={s.time} />
       {s.errors.length > 0 && (
         <Panel
           title="Recent errors"
