@@ -8779,6 +8779,19 @@ label.rule {
 .access-table select {
   min-width: 120px;
 }
+/* Status copy is operational, not decorative: keep every label readable. */
+.system-status-overview {
+  --muted: #43574c;
+}
+.system-status-overview :is(.panel-heading p, .settings-list dt, .form-hint) {
+  color: var(--muted);
+}
+.system-status-overview .status-card .warn {
+  color: #8b3026;
+}
+.system-status-errors bdi {
+  overflow-wrap: anywhere;
+}
 .status-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));

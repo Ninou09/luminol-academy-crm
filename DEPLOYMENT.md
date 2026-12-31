@@ -23,6 +23,12 @@ Use [.env.example](.env.example) to discover supported configuration. Bootstrap 
 7. Perform approved acceptance checks for role scope, login/session behavior, Arabic RTL/mobile, replay and error handling, backup/restore, and the paired integration. Review privacy, security, accessibility and provider limits where needed before real records are processed.
 8. Obtain explicit owner release approval, then use an approved deployment procedure. Independently validate the running revision after deployment and stop if any check fails. Do not re-enable automatic deployment as a side effect.
 
+## Operational status and diagnosis
+
+The administrator-only `/api/system/status` snapshot is a configuration inventory and local database observation, not a live check of email, WhatsApp, payments, AI, push, cron or cloud backup delivery. Configured credentials do not confirm a working integration. Check the last confirmed backup separately from storage configuration, and verify provider delivery in the approved environment. A failed, malformed or timed-out status request means the snapshot is unavailable; retry the read, not any unrelated operation.
+
+For an internal API failure, use the generated request reference (`X-Request-ID`) and time to correlate the sanitized server log. The dashboard intentionally omits request URLs, tokens and raw exception text, including historical rows. Existing stored historical errors and their retention are not migrated or deleted by this release. Do not copy raw records or private logs into support tickets.
+
 ## Backup and recovery
 
 Authorized Director backup download creates a consistent SQLite copy without active authentication sessions; registry owner controls apply where relevant. The export does not sign out anyone in the source system. Restrict access to backups: they still contain confidential records and password hashes. For a raw offline copy or older backup, revoke all restored sessions before serving any traffic, as part of the isolated restore runbook. Store backups in restricted encrypted storage outside the checkout. For local backup by copying database files, stop the server first and preserve the data directory as a set. Verify backup age, retention and restore procedure against the approved operating environment rather than treating a current cloud snapshot as a backup policy.
