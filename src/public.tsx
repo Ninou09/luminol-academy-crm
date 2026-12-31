@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { api } from "./types";
 import { arabic } from "./i18n";
+import { saveBrowserPreference, storedLanguage } from "./browser-preferences";
 import { french } from "./french";
 
 const locales: Record<string, string> = {
@@ -17,19 +18,11 @@ const locales: Record<string, string> = {
   en: "en-GB",
 };
 function useLang() {
-  const [lang, setLang] = useState(() => {
-    try {
-      return localStorage.getItem("luminol-language") || "fr";
-    } catch {
-      return "fr";
-    }
-  });
+  const [lang, setLang] = useState(storedLanguage);
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
-    try {
-      localStorage.setItem("luminol-language", lang);
-    } catch {}
+    saveBrowserPreference("luminol-language", lang);
   }, [lang]);
   const t = (s: string) =>
     lang === "ar" ? arabic[s] || s : lang === "fr" ? french[s] || s : s;
