@@ -2544,3 +2544,14 @@ Object.assign(arabic, {
   "No new leads. The website connection is not configured on this server yet.":
     "لا توجد طلبات جديدة. لم يُضبط ربط الموقع على هذا الخادم بعد.",
 });
+// Public booking receipt and availability states.
+Object.assign(arabic, {
+  "We could not confirm your booking request. Retry the same request here, or contact the academy before sending another one.": "تعذر علينا تأكيد طلب الحجز. أعد إرسال الطلب نفسه هنا أو تواصل مع الأكاديمية قبل إرسال طلب جديد.",
+  "We could not confirm your booking request. Please contact the academy before making another request.": "تعذر علينا تأكيد طلب الحجز. يرجى التواصل مع الأكاديمية قبل تقديم طلب جديد.",
+  "Could not load available times. Please try again.": "تعذر تحميل المواعيد المتاحة. يرجى المحاولة مرة أخرى.",
+  "The original booking is no longer available. Please contact the academy.": "طلب الحجز الأصلي لم يعد متاحًا. يرجى التواصل مع الأكاديمية.",
+  "We could not verify this booking request. Please contact the academy.": "تعذر التحقق من طلب الحجز. يرجى التواصل مع الأكاديمية.",
+  "Retry": "إعادة المحاولة",
+  "A valid booking request key is required.": "يلزم مفتاح صالح لطلب الحجز.",
+  "Retry same request": "إعادة إرسال الطلب نفسه",
+});

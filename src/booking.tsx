@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   CalendarCheck,
@@ -9,6 +9,19 @@ import {
   User,
 } from "lucide-react";
 import { api } from "./types";
+import {
+  bookingReceipt,
+  bookingDays,
+  BOOKING_RETRY_WINDOW_MS,
+  BOOKING_UNCERTAIN,
+  BOOKING_EXPIRED,
+  BOOKING_UNAVAILABLE,
+  BOOKING_KEY_CONFLICT,
+  SLOTS_UNAVAILABLE,
+  SLOT_TAKEN,
+  type BookingReceipt,
+  type BookingDay,
+} from "./booking-receipt";
 import { arabic } from "./i18n";
 import { french } from "./french";
 
@@ -20,7 +33,7 @@ type Service = {
   description: string;
   staff: { id: number; name: string; title: string }[];
 };
-type Day = { day: string; slots: { time: string; staff: number[] }[] };
+type Day = BookingDay;
 const locales: Record<string, string> = {
   fr: "fr-DZ",
   ar: "ar-DZ",
@@ -61,7 +74,44 @@ export default function BookingPage() {
   });
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<any>(null);
+  const [done, setDone] = useState<BookingReceipt | null>(null);
+  const [uncertain, setUncertain] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const [slotsError, setSlotsError] = useState(false);
+  const [slotReload, setSlotReload] = useState(0);
+  const inFlight = useRef(false);
+  const attempt = useRef<{
+    key: string;
+    started: number;
+    body: {
+      name: string;
+      phone: string;
+      email: string;
+      note: string;
+      website: string;
+      service_id: number;
+      staff_id: number | undefined;
+      day: string;
+      time: string;
+      consent: boolean;
+      lang: string;
+    };
+  } | null>(null);
+  const locked = busy || uncertain;
+  useEffect(() => {
+    if (!uncertain || !attempt.current || expired) return;
+    const timeout = setTimeout(
+      () => {
+        setExpired(true);
+        setError(BOOKING_EXPIRED);
+      },
+      Math.max(
+        0,
+        attempt.current.started + BOOKING_RETRY_WINDOW_MS - Date.now(),
+      ),
+    );
+    return () => clearTimeout(timeout);
+  }, [uncertain, expired]);
 
   useEffect(() => {
     document.title = "Rendez-vous";
@@ -78,18 +128,28 @@ export default function BookingPage() {
   }, [service]);
   useEffect(() => {
     if (!service || staff === null) return;
+    let active = true;
     setDays(null);
+    setSlotsError(false);
     setDay("");
     setTime("");
     api(
       `/public/booking/slots?service=${service.id}${staff ? `&staff=${staff}` : ""}`,
     )
       .then((r) => {
-        setDays(r.days);
-        setDay(r.days.find((d: Day) => d.slots.length)?.day || "");
+        if (!active) return;
+        const valid = bookingDays(r);
+        if (!valid) throw new Error(SLOTS_UNAVAILABLE);
+        setDays(valid);
+        setDay(valid.find((d: Day) => d.slots.length)?.day || "");
       })
-      .catch((e) => setError(e.message));
-  }, [service, staff]);
+      .catch(() => {
+        if (active) setSlotsError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [service, staff, slotReload]);
 
   const fmt = (d: string, o: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(locales[lang], { timeZone: "UTC", ...o }).format(
@@ -102,31 +162,82 @@ export default function BookingPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!service) return;
+    if (!service || !day || !time || inFlight.current || expired) return;
+    const previousUnconfirmed = uncertain;
+    if (
+      attempt.current &&
+      Date.now() - attempt.current.started >= BOOKING_RETRY_WINDOW_MS
+    ) {
+      setExpired(true);
+      setError(BOOKING_EXPIRED);
+      return;
+    }
+    inFlight.current = true;
     setBusy(true);
     setError("");
     try {
-      const r = await api("/public/booking", {
-        ...form,
-        service_id: service.id,
-        staff_id: staff || undefined,
-        day,
-        time,
-        consent,
-        lang,
-      });
-      setDone(r);
+      const current = attempt.current ?? {
+        key: crypto.randomUUID(),
+        started: Date.now(),
+        body: {
+          ...form,
+          service_id: service.id,
+          staff_id: staff || undefined,
+          day,
+          time,
+          consent,
+          lang,
+        },
+      };
+      attempt.current = current;
+      const r = await api(
+        "/public/booking",
+        current.body,
+        "POST",
+        current.key,
+        0,
+      );
+      const receipt = bookingReceipt(r, current.body.day, current.body.time);
+      if (!receipt) throw new Error(BOOKING_UNCERTAIN);
+      attempt.current = null;
+      setUncertain(false);
+      setDone(receipt);
     } catch (err: any) {
-      setError(t(err.message));
-      if (err.status === 409 && service) {
-        // The time was taken meanwhile: reload the free times.
-        const r = await api(
-          `/public/booking/slots?service=${service.id}${staff ? `&staff=${staff}` : ""}`,
+      const code = err?.details?.code;
+      if (
+        code === "BOOKING_RECEIPT_UNAVAILABLE" ||
+        code === "BOOKING_KEY_CONFLICT"
+      ) {
+        setUncertain(true);
+        setExpired(true);
+        setError(
+          code === "BOOKING_RECEIPT_UNAVAILABLE"
+            ? BOOKING_UNAVAILABLE
+            : BOOKING_KEY_CONFLICT,
         );
-        setDays(r.days);
+      } else if (
+        !previousUnconfirmed &&
+        err?.status === 409 &&
+        code === "BOOKING_SLOT_TAKEN"
+      ) {
+        attempt.current = null;
+        setError(SLOT_TAKEN);
         setTime("");
+        setSlotReload((n) => n + 1);
+      } else if (
+        !previousUnconfirmed &&
+        [400, 404, 429].includes(err?.status) &&
+        typeof err?.details?.error === "string"
+      ) {
+        // Explicit validation/rejection before a first write, not proof about an earlier unconfirmed attempt.
+        attempt.current = null;
+        setError(err.details.error);
+      } else {
+        setUncertain(true);
+        setError(BOOKING_UNCERTAIN);
       }
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -207,6 +318,7 @@ export default function BookingPage() {
                   <button
                     key={s.id}
                     className={service?.id === s.id ? "active" : ""}
+                    disabled={locked}
                     onClick={() => {
                       setService(s);
                       setStaff(s.staff.length === 1 ? s.staff[0].id : null);
@@ -233,6 +345,7 @@ export default function BookingPage() {
                 <div className="booking-options">
                   <button
                     className={staff === 0 ? "active" : ""}
+                    disabled={locked}
                     onClick={() => setStaff(0)}
                   >
                     <strong>{t("No preference")}</strong>
@@ -242,6 +355,7 @@ export default function BookingPage() {
                     <button
                       key={u.id}
                       className={staff === u.id ? "active" : ""}
+                      disabled={locked}
                       onClick={() => setStaff(u.id)}
                     >
                       <strong>
@@ -260,7 +374,20 @@ export default function BookingPage() {
                   <span>{service.staff.length > 1 ? 3 : 2}</span>{" "}
                   {t("Choose a day and time")}
                 </h2>
-                {!days && <LoaderCircle className="spin" />}
+                {!days && !slotsError && <LoaderCircle className="spin" />}
+                {slotsError && (
+                  <div role="alert" className="form-error">
+                    {t(SLOTS_UNAVAILABLE)}{" "}
+                    <button
+                      type="button"
+                      className="button"
+                      data-retry-booking-slots
+                      onClick={() => setSlotReload((n) => n + 1)}
+                    >
+                      {t("Retry")}
+                    </button>
+                  </div>
+                )}
                 {days && !days.some((d) => d.slots.length) && (
                   <p>
                     {t(
@@ -274,7 +401,7 @@ export default function BookingPage() {
                       {days.map((d) => (
                         <button
                           key={d.day}
-                          disabled={!d.slots.length}
+                          disabled={locked || !d.slots.length}
                           className={day === d.day ? "active" : ""}
                           onClick={() => {
                             setDay(d.day);
@@ -292,7 +419,11 @@ export default function BookingPage() {
                         <button
                           key={s.time}
                           className={time === s.time ? "active" : ""}
-                          onClick={() => setTime(s.time)}
+                          disabled={locked}
+                          onClick={() => {
+                            setError("");
+                            setTime(s.time);
+                          }}
                         >
                           {s.time}
                         </button>
@@ -318,6 +449,7 @@ export default function BookingPage() {
                   <span>{t("Full name")} *</span>
                   <input
                     required
+                    disabled={locked}
                     value={form.name}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                     autoComplete="name"
@@ -329,6 +461,7 @@ export default function BookingPage() {
                   <input
                     required
                     type="tel"
+                    disabled={locked}
                     value={form.phone}
                     onChange={(e) =>
                       setForm({ ...form, phone: e.target.value })
@@ -342,6 +475,7 @@ export default function BookingPage() {
                   <span>{t("Email")}</span>
                   <input
                     type="email"
+                    disabled={locked}
                     value={form.email}
                     onChange={(e) =>
                       setForm({ ...form, email: e.target.value })
@@ -354,6 +488,7 @@ export default function BookingPage() {
                   <span>{t("Message (optional)")}</span>
                   <textarea
                     rows={3}
+                    disabled={locked}
                     value={form.note}
                     onChange={(e) => setForm({ ...form, note: e.target.value })}
                     maxLength={1000}
@@ -364,6 +499,7 @@ export default function BookingPage() {
                   className="booking-trap"
                   tabIndex={-1}
                   autoComplete="off"
+                  disabled={locked}
                   value={form.website}
                   onChange={(e) =>
                     setForm({ ...form, website: e.target.value })
@@ -374,6 +510,7 @@ export default function BookingPage() {
                 <label className="checkbox-label">
                   <input
                     type="checkbox"
+                    disabled={locked}
                     checked={consent}
                     onChange={(e) => setConsent(e.target.checked)}
                     required
@@ -384,11 +521,16 @@ export default function BookingPage() {
                     )}
                   </span>
                 </label>
-                {error && <div className="form-error">{error}</div>}
+                {error && (
+                  <div className="form-error" role="alert">
+                    {t(error)}
+                  </div>
+                )}
                 <div className="booking-actions">
                   <button
                     type="button"
                     className="button"
+                    disabled={locked}
                     onClick={() => setTime("")}
                   >
                     <ArrowLeft size={16} /> {t("Back")}
@@ -396,21 +538,26 @@ export default function BookingPage() {
                   <button
                     type="submit"
                     className="button primary"
-                    disabled={busy}
+                    disabled={busy || expired}
+                    aria-busy={busy}
                   >
                     {busy ? (
                       <LoaderCircle size={16} className="spin" />
                     ) : (
                       <CalendarCheck size={16} />
                     )}
-                    {t("Send my request")}
+                    {t(uncertain ? "Retry same request" : "Send my request")}
                   </button>
                 </div>
               </form>
             )}
           </>
         )}
-        {error && !time && <div className="form-error">{error}</div>}
+        {error && !time && (
+          <div className="form-error" role="alert">
+            {t(error)}
+          </div>
+        )}
       </main>
     </div>
   );

@@ -132,6 +132,24 @@ function serviceStaff(serviceId) {
 const hhmm = (m) =>
   `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
+const BOOKING_RECEIPT_TTL_MS = 60 * 60 * 1000;
+const uuidV4 =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const sha256 = (value) => createHash("sha256").update(value).digest("hex");
+const saltedFingerprint = (key, value) =>
+  sha256(key + "\0" + JSON.stringify(value));
+function appointmentReceiptFingerprint(key, appointment) {
+  return saltedFingerprint(key, [
+    appointment.id,
+    appointment.contact_id,
+    appointment.staff_id,
+    appointment.starts_at,
+    appointment.ends_at,
+    appointment.created_at,
+    appointment.source,
+  ]);
+}
+
 /** Public pages: no login. Only what a client needs is ever returned. */
 export function installPublicBooking(app) {
   app.get("/api/public/booking", (req, res, next) => {
@@ -227,39 +245,121 @@ export function installPublicBooking(app) {
           .attempts > 8
       )
         fail("Too many requests. Please call the academy.", 429);
+      const rawKey = req.headers["idempotency-key"];
+      if (typeof rawKey !== "string" || !uuidV4.test(rawKey))
+        fail("A valid booking request key is required.");
+      const bookingKey = rawKey.toLowerCase();
+      const name = String(b.name || "")
+        .trim()
+        .slice(0, 100);
+      if (name.length < 2) fail("Enter your name.");
+      let phone;
+      try {
+        phone = normalizePhone(String(b.phone || ""));
+      } catch {
+        fail("Enter a valid phone number.");
+      }
+      if (!phone) fail("Enter your phone number.");
+      if (b.consent !== true)
+        fail("Please accept to be contacted about this appointment.");
+      const day = String(b.day || "");
+      const m = String(b.time || "").match(/^(\d{2}):(\d{2})$/);
+      const dayMillis = Date.parse(day + "T00:00:00Z");
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+        !Number.isFinite(dayMillis) ||
+        new Date(dayMillis).toISOString().slice(0, 10) !== day ||
+        !m ||
+        Number(m[1]) > 23 ||
+        Number(m[2]) > 59
+      )
+        fail("Choose a time.");
+      const start = Number(m[1]) * 60 + Number(m[2]);
+      const serviceId = Number(b.service_id);
+      const preferredStaff = b.staff_id ? Number(b.staff_id) : null;
+      if (!Number.isSafeInteger(serviceId) || serviceId <= 0)
+        fail("Choose a service.");
+      if (
+        preferredStaff !== null &&
+        (!Number.isSafeInteger(preferredStaff) || preferredStaff <= 0)
+      )
+        fail("Choose a staff member.");
+      const email = String(b.email || "")
+        .trim()
+        .toLowerCase()
+        .slice(0, 254);
+      const note = String(b.note || "")
+        .trim()
+        .slice(0, 1000);
+      const lang = b.lang === "ar" || b.lang === "fr" ? b.lang : "en";
+      const keyHash = sha256(bookingKey);
+      const requestHash = saltedFingerprint(bookingKey, [
+        serviceId,
+        preferredStaff,
+        day,
+        hhmm(start),
+        name,
+        phone,
+        email,
+        note,
+        lang,
+      ]);
       const result = transaction(() => {
+        run("DELETE FROM public_booking_receipts WHERE expires_at<=?", time);
+        const previous = one(
+          "SELECT * FROM public_booking_receipts WHERE key_hash=?",
+          keyHash,
+        );
         const s = one("SELECT * FROM settings WHERE id=1");
+        if (previous) {
+          if (previous.request_hash !== requestHash)
+            fail("This booking request key was already used.", 409, {
+              code: "BOOKING_KEY_CONFLICT",
+            });
+          const appointment =
+            previous.appointment_id === null
+              ? null
+              : one(
+                  "SELECT a.*,u.name AS staff FROM appointments a JOIN users u ON u.id=a.staff_id WHERE a.id=?",
+                  previous.appointment_id,
+                );
+          if (
+            !appointment ||
+            !["Pending", "Scheduled"].includes(appointment.status) ||
+            appointmentReceiptFingerprint(bookingKey, appointment) !==
+              previous.receipt_hash ||
+            parts(appointment.starts_at, s.timezone).day !== day ||
+            parts(appointment.starts_at, s.timezone).minutes !== start
+          )
+            fail(
+              "The original booking is no longer available. Please contact the academy.",
+              409,
+              { code: "BOOKING_RECEIPT_UNAVAILABLE" },
+            );
+          return {
+            ok: true,
+            id: appointment.id,
+            day,
+            time: hhmm(start),
+            staff: appointment.staff,
+          };
+        }
         if (!s.booking_enabled) fail("Online booking is closed.", 404);
         const service = one(
           "SELECT * FROM booking_services WHERE id=? AND active=1",
-          Number(b.service_id),
+          serviceId,
         );
         if (!service) fail("Choose a service.");
-        const name = String(b.name || "")
-          .trim()
-          .slice(0, 100);
-        if (name.length < 2) fail("Enter your name.");
-        let phone;
-        try {
-          phone = normalizePhone(String(b.phone || ""));
-        } catch {
-          fail("Enter a valid phone number.");
-        }
-        if (!phone) fail("Enter your phone number.");
-        if (b.consent !== true)
-          fail("Please accept to be contacted about this appointment.");
-        const day = String(b.day || "");
-        const m = String(b.time || "").match(/^(\d{2}):(\d{2})$/);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !m) fail("Choose a time.");
-        const start = Number(m[1]) * 60 + Number(m[2]);
         const staffIds = serviceStaff(service.id)
           .map((u) => u.id)
-          .filter((id) => !b.staff_id || id === Number(b.staff_id));
+          .filter((id) => preferredStaff === null || id === preferredStaff);
         const staffId = staffIds.find((id) =>
           freeSlots(id, day, service.duration_min, s.timezone).includes(start),
         );
         if (!staffId)
-          fail("This time was just taken. Please choose another one.", 409);
+          fail("This time was just taken. Please choose another one.", 409, {
+            code: "BOOKING_SLOT_TAKEN",
+          });
         const startsAt = zonedToInstant(day, start, s.timezone);
         const endsAt = new Date(
           Date.parse(startsAt) + service.duration_min * 60000,
@@ -274,10 +374,6 @@ export function installPublicBooking(app) {
           },
         );
         if (!contact) {
-          const email = String(b.email || "")
-            .trim()
-            .toLowerCase()
-            .slice(0, 254);
           const emailOk =
             /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
             !one("SELECT id FROM contacts WHERE email=? COLLATE NOCASE", email);
@@ -286,9 +382,9 @@ export function installPublicBooking(app) {
             email: emailOk ? email : "",
             phone,
             language:
-              b.lang === "ar"
+              lang === "ar"
                 ? "العربية"
-                : b.lang === "fr"
+                : lang === "fr"
                   ? "Français"
                   : "English",
             consent: 1,
@@ -306,9 +402,7 @@ export function installPublicBooking(app) {
           starts_at: startsAt,
           ends_at: endsAt,
           location: "",
-          notes: String(b.note || "")
-            .trim()
-            .slice(0, 1000),
+          notes: note,
           status: "Pending",
           source: "booking",
           meeting_url: service.online
@@ -335,6 +429,14 @@ export function installPublicBooking(app) {
           `Online booking request: ${service.name} on ${day} at ${hhmm(start)}.`,
           "appointment",
         );
+        const appointment = one("SELECT * FROM appointments WHERE id=?", id);
+        insert("public_booking_receipts", {
+          key_hash: keyHash,
+          request_hash: requestHash,
+          receipt_hash: appointmentReceiptFingerprint(bookingKey, appointment),
+          appointment_id: id,
+          expires_at: time + BOOKING_RECEIPT_TTL_MS,
+        });
         return {
           ok: true,
           id,
