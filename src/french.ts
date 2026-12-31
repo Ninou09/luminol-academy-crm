@@ -2357,6 +2357,24 @@ Object.assign(french, {
   "Apply a promo code": "Appliquer un code promo",
   "Tag or segment": "Étiquette ou segment",
   "All tags and segments": "Toutes les étiquettes et segments",
+  "We could not confirm your enquiry. Retry the same request here, or contact the academy before sending another one.":
+    "Nous n’avons pas pu confirmer votre demande. Réessayez la même demande ici ou contactez l’académie avant d’en envoyer une autre.",
+  "We could not confirm your enquiry. Please contact the academy before sending another one.":
+    "Nous n’avons pas pu confirmer votre demande. Contactez l’académie avant d’en envoyer une autre.",
+  "We could not verify this enquiry. Please contact the academy.":
+    "Nous n’avons pas pu vérifier cette demande. Contactez l’académie.",
+  "The original enquiry is no longer available. Please contact the academy.":
+    "La demande initiale n’est plus disponible. Contactez l’académie.",
+  "Preview only. No enquiry will be sent.":
+    "Aperçu uniquement. Aucune demande ne sera envoyée.",
+  "Please wait a moment before sending your enquiry.":
+    "Veuillez patienter un instant avant d’envoyer votre demande.",
+  "Retry the same enquiry":
+    "Réessayer la même demande",
+  "A valid enquiry request key is required.":
+    "Une clé de demande valide est requise.",
+  "Preview only. No enquiry was sent.":
+    "Aperçu uniquement. Aucune demande n’a été envoyée.",
   "Thank you, your request was sent.": "Merci, votre demande a été envoyée.",
   "The academy will contact you very soon.":
     "L'académie vous contactera très bientôt.",

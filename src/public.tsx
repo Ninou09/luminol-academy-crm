@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BadgeCheck,
   CheckCircle2,
@@ -7,6 +7,18 @@ import {
   LoaderCircle,
   ShieldX,
 } from "lucide-react";
+import {
+  hasSavedEnquiryReceipt,
+  FORM_RETRY_WINDOW_MS,
+  FORM_MIN_ELAPSED_MS,
+  FORM_UNCERTAIN,
+  FORM_EXPIRED,
+  FORM_CONFLICT,
+  FORM_UNAVAILABLE,
+  FORM_PREVIEW,
+  FORM_WAIT,
+  FORM_RETRY,
+} from "./public-form-receipt";
 import { api } from "./types";
 import { arabic } from "./i18n";
 import { french } from "./french";
@@ -619,6 +631,7 @@ export function PublicFormPage() {
   const { lang, setLang, t } = useLang();
   const slug = window.location.pathname.split("/").pop() || "";
   const params = new URLSearchParams(window.location.search);
+  const preview = params.get("preview") === "1";
   const [form, setForm] = useState<any>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [consent, setConsent] = useState(false);
@@ -627,32 +640,110 @@ export function PublicFormPage() {
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [uncertain, setUncertain] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const inFlight = useRef(false);
+  const attempt = useRef<{
+    key: string;
+    started: number;
+    body: {
+      answers: Record<string, string>;
+      consent: boolean;
+      website: string;
+      elapsed_ms: number;
+      lang: string;
+      utm: string;
+    };
+  } | null>(null);
+  const locked = busy || uncertain;
+  useEffect(() => {
+    if (!uncertain || !attempt.current || expired) return;
+    const timeout = setTimeout(
+      () => {
+        setExpired(true);
+        setError(FORM_EXPIRED);
+      },
+      Math.max(0, attempt.current.started + FORM_RETRY_WINDOW_MS - Date.now()),
+    );
+    return () => clearTimeout(timeout);
+  }, [uncertain, expired]);
   useEffect(() => {
     api(
-      `/public/forms/${encodeURIComponent(slug)}${params.get("preview") ? "?preview=1" : ""}`,
+      `/public/forms/${encodeURIComponent(slug)}${preview ? "?preview=1" : ""}`,
     )
       .then(setForm)
-      .catch((e) => setError(t(e.message)));
+      .catch(() => setError("Unable to load data. Try again."));
   }, []);
   const ar = lang === "ar";
   const label = (f: any) => (ar && f.label_ar ? f.label_ar : f.label);
   async function send(e: React.FormEvent) {
     e.preventDefault();
+    if (preview || !form || inFlight.current || expired) return;
+    const elapsed = Date.now() - started;
+    if (!attempt.current && elapsed < FORM_MIN_ELAPSED_MS) {
+      setError(FORM_WAIT);
+      return;
+    }
+    if (
+      attempt.current &&
+      (Date.now() < attempt.current.started ||
+        Date.now() - attempt.current.started >= FORM_RETRY_WINDOW_MS)
+    ) {
+      setExpired(true);
+      setUncertain(true);
+      setError(FORM_EXPIRED);
+      return;
+    }
+    const wasUnconfirmed = uncertain;
+    inFlight.current = true;
     setBusy(true);
     setError("");
     try {
-      await api(`/public/forms/${encodeURIComponent(slug)}`, {
-        answers,
-        consent,
-        website: trap,
-        elapsed_ms: Date.now() - started,
-        lang,
-        utm: params.get("utm_campaign") || "",
-      });
+      const current = attempt.current ?? {
+        key: crypto.randomUUID(),
+        started: Date.now(),
+        body: {
+          answers: { ...answers },
+          consent,
+          website: trap,
+          elapsed_ms: elapsed,
+          lang,
+          utm: params.get("utm_campaign") || "",
+        },
+      };
+      attempt.current = current;
+      const response = await api(
+        `/public/forms/${encodeURIComponent(slug)}`,
+        current.body,
+        "POST",
+        current.key,
+        0,
+      );
+      if (!hasSavedEnquiryReceipt(response)) throw Error(FORM_UNCERTAIN);
+      attempt.current = null;
+      setUncertain(false);
       setDone(true);
     } catch (err: any) {
-      setError(t(err.message));
+      const code = err?.details?.code;
+      if (code === "FORM_KEY_CONFLICT" || code === "FORM_RECEIPT_UNAVAILABLE") {
+        setUncertain(true);
+        setExpired(true);
+        setError(
+          code === "FORM_KEY_CONFLICT" ? FORM_CONFLICT : FORM_UNAVAILABLE,
+        );
+      } else if (
+        !wasUnconfirmed &&
+        [400, 404, 429].includes(err?.status) &&
+        typeof err?.details?.error === "string"
+      ) {
+        attempt.current = null;
+        setError(err.details.error);
+      } else {
+        setUncertain(true);
+        setError(FORM_UNCERTAIN);
+      }
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -665,7 +756,12 @@ export function PublicFormPage() {
           <p>{t("The academy will contact you very soon.")}</p>
         </div>
       ) : form ? (
-        <form onSubmit={send} className="public-form">
+        <form onSubmit={send} className="public-form" aria-busy={busy}>
+          {preview && (
+            <p className="info-box" role="status">
+              {t(FORM_PREVIEW)}
+            </p>
+          )}
           <h1>{ar && form.title_ar ? form.title_ar : form.title}</h1>
           {(ar ? form.intro_ar || form.intro : form.intro) && (
             <p className="muted">
@@ -688,6 +784,7 @@ export function PublicFormPage() {
                   className="big-textarea"
                   rows={3}
                   required={f.required}
+                  disabled={locked}
                   value={answers[f.key] || ""}
                   onChange={(e) =>
                     setAnswers({ ...answers, [f.key]: e.target.value })
@@ -696,6 +793,7 @@ export function PublicFormPage() {
               ) : f.type === "select" ? (
                 <select
                   required={f.required}
+                  disabled={locked}
                   value={answers[f.key] || ""}
                   onChange={(e) =>
                     setAnswers({ ...answers, [f.key]: e.target.value })
@@ -710,6 +808,7 @@ export function PublicFormPage() {
                 <>
                   <input
                     type="checkbox"
+                    disabled={locked}
                     checked={answers[f.key] === "Oui"}
                     onChange={(e) =>
                       setAnswers({
@@ -728,6 +827,7 @@ export function PublicFormPage() {
                     f.type === "phone" || f.type === "email" ? "ltr" : undefined
                   }
                   required={f.required}
+                  disabled={locked}
                   value={answers[f.key] || ""}
                   onChange={(e) =>
                     setAnswers({ ...answers, [f.key]: e.target.value })
@@ -743,6 +843,7 @@ export function PublicFormPage() {
             autoComplete="off"
             aria-hidden="true"
             name="website"
+            disabled={locked}
             value={trap}
             onChange={(e) => setTrap(e.target.value)}
           />
@@ -750,6 +851,7 @@ export function PublicFormPage() {
             <label className="checkbox-label consent-check">
               <input
                 type="checkbox"
+                disabled={locked}
                 checked={consent}
                 onChange={(e) => setConsent(e.target.checked)}
                 required
@@ -757,12 +859,28 @@ export function PublicFormPage() {
               <span>{form.consent_text}</span>
             </label>
           )}
-          <button className="button primary" disabled={busy}>
-            {t("Send")}
+          <button
+            type="submit"
+            className="button primary"
+            disabled={busy || expired || preview}
+            aria-busy={busy}
+          >
+            {busy && <LoaderCircle size={16} className="spin" />}
+            {t(uncertain ? FORM_RETRY : "Send")}
           </button>
         </form>
+      ) : !error ? (
+        <LoaderCircle
+          className="spin"
+          role="status"
+          aria-label={t("Loading")}
+        />
       ) : null}
-      {error && <div className="form-error">{error}</div>}
+      {error && (
+        <div className="form-error" role="alert">
+          {t(error)}
+        </div>
+      )}
     </div>
   );
   if (params.get("embed")) return <div className="embed-form">{body}</div>;

@@ -335,7 +335,10 @@ test("own forms: public page, spam protection, client + request created", async 
   const send = (b) =>
     fetch(`${base}/api/public/forms/${f.json.slug}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": crypto.randomUUID(),
+      },
       body: JSON.stringify(b),
     });
   // Bot: hidden field filled → accepted silently, nothing created.
