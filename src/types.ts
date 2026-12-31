@@ -194,7 +194,16 @@ export function phoneKey(value: string) {
 export function matchesPerson(person: Row, query: string) {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  if (`${person.name} ${person.email}`.toLowerCase().includes(q)) return true;
+  const literal = [person.name, person.email]
+    .filter((value): value is string => typeof value === "string")
+    .join(" ")
+    .toLowerCase();
+  if (literal.includes(q)) return true;
+  // Search names with the same French/Arabic normalization used elsewhere,
+  // while retaining literal email matching and the existing phone behavior.
+  const normalizedQuery = normalizeText(q);
+  if (normalizedQuery && normalizeText(person.name).includes(normalizedQuery))
+    return true;
   const digits = phoneKey(q);
   return (
     digits.length >= 3 &&
