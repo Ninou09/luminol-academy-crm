@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { api } from "./types";
 import { arabic } from "./i18n";
+import { saveBrowserPreference, storedLanguage } from "./browser-preferences";
 import { french } from "./french";
 
 type Service = {
@@ -29,21 +30,13 @@ const locales: Record<string, string> = {
 
 /** Public page: clients choose a service, a person and a free time. */
 export default function BookingPage() {
-  const [lang, setLang] = useState(() => {
-    try {
-      return localStorage.getItem("luminol-language") || "fr";
-    } catch {
-      return "fr";
-    }
-  });
+  const [lang, setLang] = useState(storedLanguage);
   const t = (s: string) =>
     lang === "ar" ? arabic[s] || s : lang === "fr" ? french[s] || s : s;
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
-    try {
-      localStorage.setItem("luminol-language", lang);
-    } catch {}
+    saveBrowserPreference("luminol-language", lang);
   }, [lang]);
   const [info, setInfo] = useState<any>(null);
   const [error, setError] = useState("");

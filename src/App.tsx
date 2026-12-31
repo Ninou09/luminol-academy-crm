@@ -57,6 +57,12 @@ import {
   type Row,
 } from "./types";
 import { arabic, roleNames } from "./i18n";
+import {
+  readBrowserPreference,
+  saveBrowserPreference,
+  storedLanguage,
+  storedTheme,
+} from "./browser-preferences";
 import { french } from "./french";
 
 const locales: Record<string, string> = {
@@ -188,27 +194,13 @@ export default function App() {
   const [data, setData] = useState<State | null>(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState("");
-  const [lang, setLang] = useState(() => {
-    try {
-      return localStorage.getItem("luminol-language") || "fr";
-    } catch {
-      return "fr";
-    }
-  });
+  const [lang, setLang] = useState(storedLanguage);
   const t = (s: string) =>
     lang === "ar" ? arabic[s] || s : lang === "fr" ? french[s] || s : s;
-  const [theme, setTheme] = useState(() => {
-    try {
-      return localStorage.getItem("luminol-theme") || "light";
-    } catch {
-      return "light";
-    }
-  });
+  const [theme, setTheme] = useState(storedTheme);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem("luminol-theme", theme);
-    } catch {}
+    saveBrowserPreference("luminol-theme", theme);
   }, [theme]);
   const [page, setPage] = useState("Overview"),
     [pageFilter, setPageFilter] = useState("");
@@ -263,7 +255,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
-    localStorage.setItem("luminol-language", lang);
+    saveBrowserPreference("luminol-language", lang);
   }, [lang]);
   useEffect(() => {
     if (notice) {
@@ -959,7 +951,7 @@ function Login({
   error: string;
 }) {
   const [email, setEmail] = useState(
-      localStorage.getItem("luminol-email") || "",
+      readBrowserPreference("luminol-email") || "",
     ),
     [password, setPassword] = useState(""),
     [show, setShow] = useState(false),
@@ -987,9 +979,7 @@ function Login({
     setError("");
     try {
       await api("/login", { email, password, ...(needCode ? { code } : {}) });
-      try {
-        localStorage.setItem("luminol-email", email.trim());
-      } catch {}
+      saveBrowserPreference("luminol-email", email.trim());
       await onLogin();
     } catch (e: any) {
       if (e instanceof ApiError && e.details?.need_code) {
