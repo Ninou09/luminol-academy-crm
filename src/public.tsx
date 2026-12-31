@@ -8,6 +8,7 @@ import {
   ShieldX,
 } from "lucide-react";
 import { api } from "./types";
+import { decodeCertificateView, type CertificateView } from "./certificate-verification";
 import { arabic } from "./i18n";
 import { french } from "./french";
 
@@ -158,26 +159,32 @@ export function ResetPage() {
 export function VerifyPage() {
   const { lang, setLang, t } = useLang();
   const code = window.location.pathname.split("/").pop() || "";
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState<CertificateView>({ kind: "loading" });
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    let active = true;
     api(`/public/certificate/${encodeURIComponent(code)}`)
-      .then(setResult)
-      .catch(() => setResult({ valid: false }));
-  }, []);
-  const fmt = (s: string) =>
-    s
-      ? new Intl.DateTimeFormat(locales[lang], {
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-        }).format(new Date(s))
-      : "";
+      .then((r) => {
+        if (active) setResult(decodeCertificateView(r, code));
+      })
+      .catch(() => {
+        if (active) setResult({ kind: "unavailable" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [code, attempt]);
   return (
     <Shell lang={lang} setLang={setLang}>
       <div className="booking-card center">
-        {!result && <LoaderCircle className="spin" />}
-        {result?.valid && (
-          <>
+        {result.kind === "loading" && (
+          <div role="status">
+            <LoaderCircle className="spin" aria-hidden="true" />
+            <p>{t("Verifying certificate…")}</p>
+          </div>
+        )}
+        {result.kind === "valid" && (
+          <div role="status">
             <BadgeCheck size={52} className="ok" />
             <h1>{t("Valid certificate")}</h1>
             <p>
@@ -186,15 +193,20 @@ export function VerifyPage() {
               {result.program}{" "}
               {result.level ? `· ${t("Level")} ${result.level}` : ""}
               <br />
-              {result.cohort} · {fmt(result.completed_at || result.issued_at)}
+              {result.cohort} ·{" "}
+              {new Intl.DateTimeFormat(locales[lang], {
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              }).format(new Date(result.date))}
             </p>
             <p className="muted">
               {result.academy} · N° {result.code}
             </p>
-          </>
+          </div>
         )}
-        {result && !result.valid && (
-          <>
+        {result.kind === "not-found" && (
+          <div role="status">
             <ShieldX size={52} className="bad" />
             <h1>{t("Certificate not found")}</h1>
             <p>
@@ -202,6 +214,24 @@ export function VerifyPage() {
                 "This code does not match any certificate issued by the academy.",
               )}
             </p>
+          </div>
+        )}
+        {result.kind === "unavailable" && (
+          <>
+            <p role="alert" className="form-error">
+              {t("Verification is temporarily unavailable. Please try again.")}
+            </p>
+            <button
+              type="button"
+              className="button primary"
+              style={{ minHeight: 44 }}
+              onClick={() => {
+                setResult({ kind: "loading" });
+                setAttempt((n) => n + 1);
+              }}
+            >
+              {t("Retry verification")}
+            </button>
           </>
         )}
       </div>
