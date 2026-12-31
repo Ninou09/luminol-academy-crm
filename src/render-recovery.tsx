@@ -75,3 +75,28 @@ export class RenderRecoveryBoundary extends Component<
     );
   }
 }
+
+const loadingCopy = {
+  en: "Opening your page…",
+  fr: "Ouverture de votre page…",
+  ar: "جارٍ فتح صفحتك…",
+} as const;
+
+/** A slow route chunk still has a visible, localized, non-interactive state. */
+export function RouteLoadingScreen() {
+  const { locale, theme } = recoveryPreferences();
+  return (
+    <main
+      className="crm-render-recovery"
+      data-route-loading
+      data-theme={theme}
+      lang={locale}
+      dir={locale === "ar" ? "rtl" : "ltr"}
+    >
+      <section role="status" aria-live="polite">
+        <p className="crm-recovery-brand">Luminol Academy</p>
+        <h1>{loadingCopy[locale]}</h1>
+      </section>
+    </main>
+  );
+}
