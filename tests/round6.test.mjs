@@ -274,6 +274,57 @@ test("satisfaction survey is answered once on the public page", async () => {
     (await state()).feedback.find((x) => x.about === "Cours d'anglais").rating,
     5,
   );
+  const answered = await request(
+    `/public/feedback/${f.json.token}`,
+    undefined,
+    "GET",
+    "",
+  );
+  assert.equal(answered.status, 200);
+  assert.deepEqual(
+    answered.json,
+    { answered: true },
+    "answered links no longer need to reveal survey context",
+  );
+});
+
+test("feedback requires an actual numeric star rating and a textual comment", async () => {
+  const s = await state();
+  const f = await request("/feedback", {
+    contact_id: s.contacts[0].id,
+    about: "Synthetic rating types",
+  });
+  const url = `/public/feedback/${f.json.token}`;
+  for (const body of [
+    { rating: true },
+    { rating: "5" },
+    { rating: [5] },
+    { rating: 5, comment: { fake: "synthetic" } },
+  ]) {
+    assert.equal((await request(url, body, "POST", "")).status, 400);
+  }
+  assert.equal((await request(url, undefined, "GET", "")).json.answered, false);
+  const responses = await Promise.all([
+    request(url, { rating: 4, comment: "Synthetic" }, "POST", ""),
+    request(url, { rating: 5, comment: "Synthetic second" }, "POST", ""),
+  ]);
+  assert.deepEqual(responses.map((x) => x.status).sort(), [200, 409]);
+  assert.deepEqual(responses.find((x) => x.status === 200).json, { ok: true });
+  assert.deepEqual((await request(url, undefined, "GET", "")).json, {
+    answered: true,
+  });
+  const final = await state();
+  const saved = final.feedback.filter(
+    (x) => x.about === "Synthetic rating types",
+  );
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].rating, responses[0].status === 200 ? 4 : 5);
+  assert.equal(
+    final.activities.filter(
+      (a) => a.kind === "feedback" && a.text.includes("Synthetic rating types"),
+    ).length,
+    1,
+  );
 });
 
 test("expenses, invoice numbers and legal details", async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BadgeCheck,
   CheckCircle2,
@@ -431,35 +431,83 @@ export function PortalPage() {
 export function FeedbackPage() {
   const { lang, setLang, t } = useLang();
   const token = window.location.pathname.split("/").pop() || "";
-  const [info, setInfo] = useState<any>(null);
+  const endpoint = `/public/feedback/${encodeURIComponent(token)}`;
+  const [info, setInfo] = useState<{ academy: string; about: string } | null>(
+    null,
+  );
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
   const [done, setDone] = useState(false);
+  const [recorded, setRecorded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState("");
+  const inFlight = useRef(false);
+  const unavailable = "This survey is unavailable. Contact the academy.";
+  const unconfirmed =
+    "We could not confirm your feedback. Refresh the page to check its status before trying again, or contact the academy.";
   useEffect(() => {
-    api(`/public/feedback/${encodeURIComponent(token)}`)
-      .then(setInfo)
-      .catch((e) => setError(t(e.message)));
-  }, []);
-  async function send() {
-    try {
-      await api(`/public/feedback/${encodeURIComponent(token)}`, {
-        rating,
-        comment,
+    let active = true;
+    api(endpoint)
+      .then((r) => {
+        if (!active) return;
+        if (r?.answered === true) return setRecorded(true);
+        if (
+          r?.answered !== false ||
+          typeof r.academy !== "string" ||
+          typeof r.about !== "string"
+        )
+          return setError(unavailable);
+        setInfo({ academy: r.academy, about: r.about });
+      })
+      .catch(() => {
+        if (active) setError(unavailable);
       });
+    return () => {
+      active = false;
+    };
+  }, [endpoint, unavailable]);
+  async function send() {
+    if (inFlight.current || uncertain || done || !rating) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const receipt = await api(
+        endpoint,
+        { rating, comment },
+        "POST",
+        undefined,
+        0,
+      );
+      if (receipt?.ok !== true) throw new Error("Unconfirmed receipt");
+      setComment("");
       setDone(true);
-    } catch (e: any) {
-      setError(t(e.message));
+    } catch {
+      // Preserve the in-memory draft, but prevent a blind resend after an
+      // uncertain save. A reload can reveal a server-confirmed recorded state.
+      setUncertain(true);
+      setError(unconfirmed);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
     }
   }
+  const locked = busy || uncertain;
   return (
     <Shell lang={lang} setLang={setLang}>
       <div className="booking-card center">
-        {done || info?.answered ? (
-          <>
+        {done || recorded ? (
+          <div role="status">
             <CheckCircle2 size={44} className="ok" />
-            <h1>{t("Thank you for your feedback!")}</h1>
-          </>
+            <h1>
+              {t(
+                done
+                  ? "Thank you for your feedback!"
+                  : "Feedback has already been recorded.",
+              )}
+            </h1>
+          </div>
         ) : info ? (
           <>
             <h1>{t("How was it?")}</h1>
@@ -473,12 +521,35 @@ export function FeedbackPage() {
             >
               {[1, 2, 3, 4, 5].map((n) => (
                 <button
+                  type="button"
                   key={n}
                   className={n <= rating ? "on" : ""}
                   onClick={() => setRating(n)}
+                  onKeyDown={(e) => {
+                    let step = 0;
+                    if (
+                      e.key === "ArrowDown" ||
+                      e.key === (lang === "ar" ? "ArrowLeft" : "ArrowRight")
+                    )
+                      step = 1;
+                    if (
+                      e.key === "ArrowUp" ||
+                      e.key === (lang === "ar" ? "ArrowRight" : "ArrowLeft")
+                    )
+                      step = -1;
+                    if (!step || locked) return;
+                    e.preventDefault();
+                    const next = ((n - 1 + step + 5) % 5) + 1;
+                    setRating(next);
+                    e.currentTarget.parentElement
+                      ?.querySelectorAll<HTMLButtonElement>("button")
+                      [next - 1]?.focus();
+                  }}
                   aria-label={`${n}/5`}
                   role="radio"
                   aria-checked={rating === n}
+                  tabIndex={rating === n || (!rating && n === 1) ? 0 : -1}
+                  disabled={locked}
                 >
                   ★
                 </button>
@@ -487,21 +558,30 @@ export function FeedbackPage() {
             <textarea
               className="big-textarea"
               rows={4}
+              aria-label={t("A comment? (optional)")}
               placeholder={t("A comment? (optional)")}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               maxLength={2000}
+              disabled={locked}
             />
             <button
+              type="button"
               className="button primary"
-              disabled={!rating}
+              style={{ minHeight: 44 }}
+              disabled={!rating || locked}
+              aria-busy={busy}
               onClick={send}
             >
               {t("Send")}
             </button>
           </>
         ) : null}
-        {error && <div className="form-error">{error}</div>}
+        {error && (
+          <div className="form-error" role="alert">
+            {t(error)}
+          </div>
+        )}
       </div>
     </Shell>
   );
