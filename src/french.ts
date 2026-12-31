@@ -2735,3 +2735,14 @@ Object.assign(french, {
   "CIB card": "Carte CIB",
   "Edahabia card": "Carte Edahabia",
 });
+// Public booking receipt and availability states.
+Object.assign(french, {
+  "We could not confirm your booking request. Retry the same request here, or contact the academy before sending another one.": "Nous n’avons pas pu confirmer votre demande de rendez-vous. Réessayez la même demande ici ou contactez l’académie avant d’en envoyer une autre.",
+  "We could not confirm your booking request. Please contact the academy before making another request.": "Nous n’avons pas pu confirmer votre demande de rendez-vous. Contactez l’académie avant d’envoyer une autre demande.",
+  "Could not load available times. Please try again.": "Impossible de charger les créneaux disponibles. Réessayez.",
+  "The original booking is no longer available. Please contact the academy.": "La demande initiale n’est plus disponible. Contactez l’académie.",
+  "We could not verify this booking request. Please contact the academy.": "Nous n’avons pas pu vérifier cette demande de rendez-vous. Contactez l’académie.",
+  "Retry": "Réessayer",
+  "A valid booking request key is required.": "Une clé de demande de rendez-vous valide est requise.",
+  "Retry same request": "Réessayer la même demande",
+});

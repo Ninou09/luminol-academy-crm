@@ -5808,6 +5808,8 @@ code {
 .booking-form {
   display: grid;
   gap: 14px;
+  position: relative;
+  min-width: 0;
 }
 .booking-form label {
   display: grid;
@@ -5839,11 +5841,32 @@ code {
   color: #1f5f4c;
   margin: 0;
 }
-.booking-trap {
+/* Keep the honeypot in the form without expanding the RTL scroll canvas. */
+.booking-form input.booking-trap {
   position: absolute;
-  left: -10000px;
+  inset-block-start: 0;
+  inset-inline-start: 0;
   width: 1px;
   height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.booking-form > * {
+  min-width: 0;
+}
+.booking-page .form-error {
+  color: #8f3d31;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.booking-actions .button,
+.booking-step [data-retry-booking-slots] {
+  min-height: 44px;
 }
 .booking-actions {
   display: flex;
