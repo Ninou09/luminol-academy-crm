@@ -107,34 +107,87 @@ export async function api(
   retry = 2,
 ): Promise<any> {
   const idempotencyKey = key || crypto.randomUUID();
-  const response = await fetch("/api" + path, {
-    method: body === undefined ? "GET" : method,
-    headers:
-      body === undefined
-        ? {}
-        : {
+  const isMutation = body !== undefined;
+  const fallbackMessage = (status: number) =>
+    status === 401
+      ? "Please sign in to your workspace."
+      : isMutation &&
+          (status === 0 || status >= 500 || (status >= 200 && status < 300))
+        ? "The request result is unconfirmed. Check before trying again."
+        : "Unable to load data. Try again.";
+  let response: Response;
+  try {
+    response = await fetch("/api" + path, {
+      method: isMutation ? method : "GET",
+      headers: isMutation
+        ? {
             "Content-Type": "application/json",
             "Idempotency-Key": idempotencyKey,
-          },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const result = await response.json();
-  // Two people saved at the same moment: the cloud rejected this copy without
-  // saving it, so the same request (same key) can safely be sent again.
+          }
+        : {},
+      body: isMutation ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    // Network failure does not establish whether the server saved a mutation.
+    // Avoid a blind automatic retry; the caller retains its existing key.
+    throw new ApiError(0, fallbackMessage(0), {});
+  }
+
+  // Server/gateway 5xx never confirms the outcome of a write. Preserve the
+  // status but do not expose upstream diagnostics or raw response metadata.
+  if (response.status >= 500)
+    throw new ApiError(response.status, fallbackMessage(response.status), {});
+
+  let result: any;
+  const contentType = response.headers
+    .get("content-type")
+    ?.split(";")[0]
+    ?.trim()
+    .toLowerCase();
+  try {
+    if (
+      contentType !== "application/json" &&
+      !/^application\/[a-z0-9!#$&^_.+-]+\+json$/.test(contentType || "")
+    )
+      throw new Error("Non-JSON response");
+    result = await response.json();
+    if (result === null || typeof result !== "object")
+      throw new Error("Invalid JSON response");
+  } catch {
+    // Keep HTTP status (authentication handling in particular) and never
+    // display raw gateway bodies, parse errors or invented success receipts.
+    throw new ApiError(response.status, fallbackMessage(response.status), {});
+  }
+
+  const message =
+    typeof result.error === "string" && result.error.trim()
+      ? result.error
+      : fallbackMessage(response.status);
+  // Only the existing conditional-save conflict is automatically retried,
+  // using the same operation key; ambiguous transport failures are not.
   if (
     response.status === 409 &&
     retry > 0 &&
-    /Another request saved first/.test(result.error || "")
+    /Another request saved first/.test(message)
   ) {
     await new Promise((r) => setTimeout(r, 300 + Math.random() * 500));
     return api(path, body, method, idempotencyKey, retry - 1);
   }
-  if (!response.ok)
-    throw new ApiError(
-      response.status,
-      result.error || "Request failed.",
-      result,
-    );
+  if (!response.ok) throw new ApiError(response.status, message, result);
+
+  // The two intake creation endpoints promise concrete local record IDs.
+  // An empty/contradictory 2xx payload is not confirmation of a saved client
+  // or opportunity. Other endpoints retain their existing response shapes.
+  const positiveId = (value: unknown) =>
+    typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+  if (
+    isMutation &&
+    method === "POST" &&
+    ((path === "/contacts" && !positiveId(result.id)) ||
+      (path === "/opportunities" &&
+        (!positiveId(result.id) || !positiveId(result.contact_id))))
+  )
+    throw new ApiError(response.status, fallbackMessage(response.status), {});
   return result;
 }
 export const initials = (name: string) =>
