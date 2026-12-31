@@ -1366,6 +1366,12 @@ Object.assign(french, {
   "Send today's reminders now": "Envoyer les rappels maintenant",
   // portal & public pages
   Hello: "Bonjour",
+  "Your client space is temporarily unavailable. Please try again.":
+    "Votre espace client est temporairement indisponible. Veuillez réessayer.",
+  "Loading your client space…":
+    "Chargement de votre espace client…",
+  "The payment page could not be opened. Contact the academy before trying again.":
+    "Impossible d’ouvrir la page de paiement. Contactez l’académie avant de réessayer.",
   "My appointments": "Mes rendez-vous",
   "No upcoming appointment.": "Aucun rendez-vous à venir.",
   "No upcoming class.": "Aucun cours à venir.",
