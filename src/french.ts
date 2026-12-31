@@ -1810,10 +1810,24 @@ Object.assign(french, {
   absent: "absent",
   excused: "excusé",
   "Thank you, your answers were sent.": "Merci, vos réponses ont été envoyées.",
-  "Your specialist will read them before the consultation.":
-    "Votre spécialiste les lira avant la consultation.",
-  "Before your consultation, these questions help your specialist prepare. Your answers are confidential and only your specialist reads them.":
-    "Avant votre consultation, ces questions aident votre spécialiste à se préparer. Vos réponses sont confidentielles : seul votre spécialiste les lit.",
+  "This questionnaire link is no longer available. Ask the academy for a new one.":
+    "Ce lien de questionnaire n’est plus disponible. Demandez un nouveau lien à l’académie.",
+  "Schedule a future consultation with an active assigned specialist first.":
+    "Planifiez d’abord une consultation à venir avec un spécialiste actif et affecté.",
+  "We could not confirm submission. Do not send your private answers again. Contact the academy.":
+    "Nous n’avons pas pu confirmer l’envoi. Ne renvoyez pas vos réponses privées. Contactez l’académie.",
+  "Answers have already been recorded.":
+    "Des réponses ont déjà été enregistrées.",
+  "If you are unsure, contact the academy.":
+    "En cas de doute, contactez l’académie.",
+  "Your assigned specialist and authorized academy administrators can access your answers.":
+    "Votre spécialiste affecté et les administrateurs autorisés de l’académie peuvent accéder à vos réponses.",
+  "Before your consultation, these questions help your specialist prepare. Your assigned specialist and authorized academy administrators can access your answers.":
+    "Avant votre consultation, ces questions aident votre spécialiste à se préparer. Votre spécialiste affecté et les administrateurs autorisés de l’académie peuvent accéder à vos réponses.",
+  "This link is tied to the assigned specialist of the next consultation. A cancellation or reassignment requires a new link. Authorized academy administrators can also access the answers.":
+    "Ce lien est associé au spécialiste affecté à la prochaine consultation. Une annulation ou une réaffectation nécessite un nouveau lien. Les administrateurs autorisés de l’académie peuvent aussi accéder aux réponses.",
+  "Could not confirm the questionnaire link.":
+    "Impossible de confirmer le lien du questionnaire.",
   "Send my answers": "Envoyer mes réponses",
   "I agree that": "J’accepte que",
   "keeps my contact details and the information I give, uses them only for my follow-up, reminders and messages from the academy, and never shares them. I can ask at any time to see, correct or delete them.":
@@ -1826,8 +1840,6 @@ Object.assign(french, {
   "Save the signature": "Enregistrer la signature",
   "before your consultation, please answer a few questions here:":
     "avant votre consultation, merci de répondre à quelques questions ici :",
-  "The client answers on their phone. The answers go to the specialist of their next appointment, in the private file.":
-    "Le client répond sur son téléphone. Les réponses vont au spécialiste de son prochain rendez-vous, dans le dossier privé.",
   years: "ans",
   "Happy birthday": "Joyeux anniversaire",
   "The whole team of": "Toute l’équipe de",

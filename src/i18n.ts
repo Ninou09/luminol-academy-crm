@@ -1619,10 +1619,22 @@ Object.assign(arabic, {
   absent: "غائب",
   excused: "غياب مبرر",
   "Thank you, your answers were sent.": "شكرًا، تم إرسال إجاباتك.",
-  "Your specialist will read them before the consultation.":
-    "سيقرؤها الأخصائي قبل الاستشارة.",
-  "Before your consultation, these questions help your specialist prepare. Your answers are confidential and only your specialist reads them.":
-    "قبل استشارتك، تساعد هذه الأسئلة الأخصائي على التحضير. إجاباتك سرية ولا يقرؤها إلا الأخصائي.",
+  "This questionnaire link is no longer available. Ask the academy for a new one.":
+    "رابط الاستبيان هذا لم يعد متاحًا. اطلب رابطًا جديدًا من الأكاديمية.",
+  "Schedule a future consultation with an active assigned specialist first.":
+    "حدد أولًا استشارة قادمة مع أخصائي نشط ومُعيّن.",
+  "We could not confirm submission. Do not send your private answers again. Contact the academy.":
+    "لم نتمكن من تأكيد الإرسال. لا ترسل إجاباتك الخاصة مرة أخرى. تواصل مع الأكاديمية.",
+  "Answers have already been recorded.": "تم تسجيل إجابات بالفعل.",
+  "If you are unsure, contact the academy.":
+    "إذا لم تكن متأكدًا، تواصل مع الأكاديمية.",
+  "Your assigned specialist and authorized academy administrators can access your answers.":
+    "يمكن للأخصائي المعيّن ومسؤولي الأكاديمية المخوّلين الاطلاع على إجاباتك.",
+  "Before your consultation, these questions help your specialist prepare. Your assigned specialist and authorized academy administrators can access your answers.":
+    "قبل استشارتك، تساعد هذه الأسئلة الأخصائي على التحضير. يمكن للأخصائي المعيّن ومسؤولي الأكاديمية المخوّلين الاطلاع على إجاباتك.",
+  "This link is tied to the assigned specialist of the next consultation. A cancellation or reassignment requires a new link. Authorized academy administrators can also access the answers.":
+    "يرتبط هذا الرابط بالأخصائي المعيّن للاستشارة القادمة. يتطلب الإلغاء أو تغيير الأخصائي رابطًا جديدًا. يمكن لمسؤولي الأكاديمية المخوّلين أيضًا الاطلاع على الإجابات.",
+  "Could not confirm the questionnaire link.": "تعذر تأكيد رابط الاستبيان.",
   "Send my answers": "إرسال إجاباتي",
   "I agree that": "أوافق على أن",
   "keeps my contact details and the information I give, uses them only for my follow-up, reminders and messages from the academy, and never shares them. I can ask at any time to see, correct or delete them.":
@@ -1635,8 +1647,6 @@ Object.assign(arabic, {
   "Save the signature": "حفظ التوقيع",
   "before your consultation, please answer a few questions here:":
     "قبل استشارتك، يرجى الإجابة عن بعض الأسئلة هنا:",
-  "The client answers on their phone. The answers go to the specialist of their next appointment, in the private file.":
-    "يجيب العميل من هاتفه. تذهب الإجابات إلى أخصائي موعده القادم في الملف الخاص.",
   years: "سنة",
   "Happy birthday": "عيد ميلاد سعيد",
   "The whole team of": "كل فريق",
