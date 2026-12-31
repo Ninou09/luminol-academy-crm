@@ -884,6 +884,12 @@ Object.assign(arabic, {
   "Repeat the new password": "أعد كتابة كلمة المرور الجديدة",
   "Save the new password": "حفظ كلمة المرور الجديدة",
   "Password changed": "تم تغيير كلمة المرور",
+  "Verification is temporarily unavailable. Please try again.":
+    "التحقق غير متاح مؤقتًا. يرجى المحاولة مرة أخرى.",
+  "Verifying certificate…":
+    "جارٍ التحقق من الشهادة…",
+  "Retry verification":
+    "إعادة محاولة التحقق",
   "Valid certificate": "شهادة صحيحة",
   "Certificate not found": "الشهادة غير موجودة",
   "Two-step sign-in": "تسجيل الدخول بخطوتين",

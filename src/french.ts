@@ -1065,6 +1065,12 @@ Object.assign(french, {
   "You can now sign in with your new password.":
     "Vous pouvez maintenant vous connecter avec votre nouveau mot de passe.",
   // certificate check
+  "Verification is temporarily unavailable. Please try again.":
+    "La vérification est temporairement indisponible. Veuillez réessayer.",
+  "Verifying certificate…":
+    "Vérification du certificat…",
+  "Retry verification":
+    "Réessayer la vérification",
   "Valid certificate": "Certificat authentique",
   "Certificate not found": "Certificat introuvable",
   "This code does not match any certificate issued by the academy.":
