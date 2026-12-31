@@ -1366,6 +1366,8 @@ Object.assign(french, {
   "Send today's reminders now": "Envoyer les rappels maintenant",
   // portal & public pages
   Hello: "Bonjour",
+  "The payment page could not be opened. Contact the academy before trying again.":
+    "Impossible d’ouvrir la page de paiement. Contactez l’académie avant de réessayer.",
   "My appointments": "Mes rendez-vous",
   "No upcoming appointment.": "Aucun rendez-vous à venir.",
   "No upcoming class.": "Aucun cours à venir.",

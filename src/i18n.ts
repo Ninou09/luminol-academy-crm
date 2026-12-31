@@ -984,6 +984,8 @@ Object.assign(arabic, {
   Connected: "متصل",
   "Not connected": "غير متصل",
   Hello: "مرحبا",
+  "The payment page could not be opened. Contact the academy before trying again.":
+    "تعذر فتح صفحة الدفع. تواصل مع الأكاديمية قبل إعادة المحاولة.",
   "My appointments": "مواعيدي",
   "My marks": "علاماتي",
   "My certificates": "شهاداتي",
