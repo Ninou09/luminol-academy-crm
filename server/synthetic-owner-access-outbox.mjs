@@ -193,11 +193,15 @@ export function createSyntheticOwnerAccessOutbox(db, options = {}) {
     "utf8",
   );
   const expected = expectedSchema(migration);
+  // busy_timeout is connection-local: set it before the very first schema
+  // read, otherwise a legitimate concurrent fixture writer can fail before
+  // the existing bounded wait is enabled. No schema changes precede refusal.
+  db.exec("PRAGMA busy_timeout=5000;");
   const existing = schema(db);
   if (existing !== "[]" && existing !== expected)
     throw new Error("Refusing non-synthetic or incompatible database.");
   db.exec(
-    "PRAGMA foreign_keys=ON; PRAGMA recursive_triggers=ON; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;",
+    "PRAGMA foreign_keys=ON; PRAGMA recursive_triggers=ON; PRAGMA synchronous=FULL;",
   );
   transaction(db, () => {
     const current = schema(db);

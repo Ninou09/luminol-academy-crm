@@ -583,3 +583,75 @@ test(
     }
   },
 );
+
+test(
+  "synthetic outbox initialization waits for a briefly locked dedicated schema",
+  { timeout: 10000 },
+  async (t) => {
+    const file = disk(t);
+    const holder = new DatabaseSync(file);
+    open(holder, enable);
+    holder.exec("PRAGMA journal_mode=DELETE");
+    const moduleUrl = new URL(
+      "../server/synthetic-owner-access-outbox.mjs",
+      import.meta.url,
+    ).href;
+    const worker = new Worker(
+      `
+    const {parentPort,workerData}=require("node:worker_threads");
+    const {DatabaseSync}=require("node:sqlite");
+    (async()=>{
+      const {createSyntheticOwnerAccessOutbox}=await import(workerData.moduleUrl);
+      const db=new DatabaseSync(workerData.file);
+      parentPort.postMessage({kind:"ready"});
+      parentPort.once("message",()=>{
+        parentPort.postMessage({kind:"opening"});
+        try {
+          const repository=createSyntheticOwnerAccessOutbox(db,{enableSyntheticFixtures:true});
+          const result=repository.enqueue(workerData.input);
+          parentPort.postMessage({kind:"result",result});
+        } catch(e) {
+          parentPort.postMessage({kind:"failure",error:e.message,code:e.code});
+        } finally {db.close();}
+      });
+    })().catch(error=>{throw error});
+  `,
+      { eval: true, workerData: { moduleUrl, file, input: fixture() } },
+    );
+    const messages = [];
+    let workerError;
+    worker.on("message", (m) => messages.push(m));
+    worker.on("error", (e) => (workerError = e));
+    async function waitFor(kind) {
+      const until = Date.now() + 7000;
+      while (Date.now() < until) {
+        if (workerError) throw workerError;
+        const message = messages.find((m) => kind.includes(m.kind));
+        if (message) return message;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      throw Error("synthetic schema lock fixture timeout");
+    }
+    let locked = false;
+    try {
+      await waitFor(["ready"]);
+      holder.exec("BEGIN EXCLUSIVE");
+      locked = true;
+      worker.postMessage("open");
+      await waitFor(["opening"]);
+      // The competing connection must begin while our exclusive lock is held.
+      // Wait long enough for the old immediate schema read to reproduce SQLITE_BUSY.
+      await new Promise((r) => setTimeout(r, 1000));
+      holder.exec("COMMIT");
+      locked = false;
+      const message = await waitFor(["result", "failure"]);
+      assert.equal(message.kind, "result", message.error);
+      assert.equal(message.result.kind, "fixture-enqueued");
+      assert.deepEqual(counts(holder), [1, 1]);
+    } finally {
+      if (locked) holder.exec("ROLLBACK");
+      holder.close();
+      await worker.terminate();
+    }
+  },
+);
