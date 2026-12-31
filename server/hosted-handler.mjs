@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { randomUUID } from "node:crypto";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,13 +30,17 @@ export function createHostedHandler(app, store) {
     const originalFlush = res.flushHeaders.bind(res);
     const chunks = [];
     let ended = false;
+    const requestId = randomUUID();
+    let stage = "configuration";
     try {
       if (adminPassword().length < 16) {
         throw new Error(
           "Set a strong ADMIN_PASSWORD (or DEMO_PASSWORD) before starting the hosted workspace.",
         );
       }
+      stage = "snapshot-read";
       const snapshot = await store.read();
+      stage = "database-prepare";
       if (snapshot) await writeFile(path, snapshot.bytes);
       connection = new DatabaseSync(path);
       connection.exec(
@@ -49,9 +54,10 @@ export function createHostedHandler(app, store) {
         // The owner's answers reach the hosted workspace on its next request.
         try {
           applyOwnerData();
-        } catch (error) {
-          console.error("Owner data:", error?.message);
+        } catch {
+          console.error("crm_hosted_owner_data_error", { requestId });
         }
+        stage = "application";
         await new Promise((resolve, reject) => {
           res.write = (chunk, encoding, callback) => {
             if (chunk)
@@ -98,6 +104,7 @@ export function createHostedHandler(app, store) {
           );
         });
       });
+      stage = "database-finalize";
       // An attempted copy from an earlier release is not proof of a backup.
       const day = new Date().toISOString().slice(0, 10);
       const backupDue =
@@ -117,6 +124,7 @@ export function createHostedHandler(app, store) {
           : snapshot
             ? boundedSnapshot(snapshot.bytes)
             : null;
+        stage = "snapshot-write";
         const saved = changed
           ? await store.write(bytes, snapshot?.etag)
           : snapshot;
@@ -140,13 +148,14 @@ export function createHostedHandler(app, store) {
               boundedSnapshot(await readFile(path)),
               saved.etag,
             );
-          } catch (error) {
+          } catch {
             // The primary save already succeeded (or the request was read-only).
             // Leave confirmation pending, without falsely rejecting that save.
-            console.error("Daily backup confirmation failed:", error?.message);
+            console.error("crm_hosted_backup_unconfirmed", { requestId });
           }
         }
       }
+      stage = "response";
       res.write = originalWrite;
       res.writeHead = originalWriteHead;
       res.flushHeaders = originalFlush;
@@ -161,18 +170,24 @@ export function createHostedHandler(app, store) {
       res.flushHeaders = originalFlush;
       res.end = originalEnd;
       for (const name of res.getHeaderNames()) res.removeHeader(name);
-      const conflict = /Precondition|AlreadyExists|already exists/i.test(
-        error?.name + " " + error?.message,
-      );
+      // Only a conditional durable write can have a write conflict. A read,
+      // preparation or application error may contain similar provider wording.
+      const conflict =
+        stage === "snapshot-write" &&
+        /Precondition|AlreadyExists|already exists/i.test(
+          error?.name + " " + error?.message,
+        );
       res.statusCode = conflict ? 409 : 503;
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.setHeader("Cache-Control", "no-store");
-      if (!conflict)
-        console.error(
-          "Hosted storage request failed:",
-          error?.name,
-          error?.message,
-        );
+      res.setHeader("X-Request-ID", requestId);
+      // Provider exceptions may contain private URLs or authentication details.
+      // Log only a generated reference and the known phase, not exception text.
+      console.error("crm_hosted_request_failed", {
+        requestId,
+        stage,
+        outcome: conflict ? "write-conflict" : "unavailable",
+      });
       originalEnd(
         JSON.stringify({
           error: conflict
