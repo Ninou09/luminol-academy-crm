@@ -12,6 +12,7 @@ import {
  */
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
+import { requestPeer } from "./request-peer.mjs";
 import {
   all,
   one,
@@ -1124,8 +1125,7 @@ export function platformState(u, ids, perms) {
 export function installPlatformPublic(app) {
   // 4. Public forms.
   const hits = new Map();
-  const ipKey = (req) =>
-    hash(String(req.headers["x-real-ip"] || req.socket.remoteAddress || ""));
+  const ipKey = (req) => hash(requestPeer(req, isHosted));
   app.get("/api/public/forms/:slug", (req, res, next) => {
     try {
       const f = one(

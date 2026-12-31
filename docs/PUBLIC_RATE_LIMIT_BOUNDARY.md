@@ -1,0 +1,5 @@
+# Public rate-limit boundary
+
+For standalone/direct Node deployments, use the socket peer, never caller-controlled forwarding headers. Behind an independently configured proxy, the default deliberately counts the proxy as a single peer; the operator must review a trusted-proxy configuration before relying on per-client limits. Inside the Vercel runtime only, validate the documented platform IP headers as single IP addresses and prefer the Vercel-specific value ([Vercel request headers](https://vercel.com/docs/headers/request-headers)). Invalid or missing values fall back to the socket, not arbitrary text. The bot retains hashed, not raw, peer keys in its local limiter.
+
+Staff authentication and booking quotas share a table but use independent 10-minute and one-hour windows. Cleanup is scoped to the corresponding key namespace so a staff sign-in cannot erase active booking quota state prematurely. No schema migration or new external service is required. Existing in-memory form/bot rate limits remain per-process; this is not a distributed limiter guarantee. Verify the actual production proxy and multiple-instance behavior separately before launch.
