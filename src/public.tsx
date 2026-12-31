@@ -8,6 +8,7 @@ import {
   ShieldX,
 } from "lucide-react";
 import { api } from "./types";
+import { PortalCheckoutButton } from "./portal-checkout-button";
 import { arabic } from "./i18n";
 import { french } from "./french";
 
@@ -234,15 +235,6 @@ export function PortalPage() {
       .then(setD)
       .catch((e) => setError(t(e.message)));
   }, []);
-  async function pay(id: number) {
-    try {
-      window.location.href = (
-        await api(`/portal/${encodeURIComponent(token)}/pay/${id}`, {})
-      ).url;
-    } catch (e: any) {
-      setError(t(e.message));
-    }
-  }
   const dt = (iso: string) =>
     when(lang, iso, {
       weekday: "long",
@@ -411,12 +403,7 @@ export function PortalPage() {
                   {when(lang, c.due_date, { day: "numeric", month: "short" })}
                 </span>
                 {d.payOnline && c.currency === "DZD" && (
-                  <button
-                    className="button small primary"
-                    onClick={() => pay(c.id)}
-                  >
-                    {t("Pay by card (CIB / Edahabia)")}
-                  </button>
+                  <PortalCheckoutButton token={token} chargeId={c.id} t={t} />
                 )}
               </div>
             ))}
