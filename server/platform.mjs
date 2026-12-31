@@ -1,3 +1,4 @@
+import { safeErrorSummary } from "./safe-error-log.mjs";
 import { protectRegistryOwner } from "./portal-registration-registry.mjs";
 import { inquiryReviewQueue } from "./n8n-intake.mjs";
 import {
@@ -2436,6 +2437,8 @@ export function installPlatform(app, h) {
             "users",
           ].map((t) => [t, count(t)]),
         ),
+        // Presence of configuration is not provider availability or delivery.
+        integrationCheck: "configuration-only",
         integrations: {
           whatsapp: whatsappConfigured(),
           chargily: chargilyConfigured(),
@@ -2447,7 +2450,9 @@ export function installPlatform(app, h) {
           ),
           push: !!process.env.VAPID_PUBLIC_KEY,
         },
-        errors: all("SELECT * FROM error_log ORDER BY id DESC LIMIT 30"),
+        errors: all(
+          "SELECT id, message, created_at FROM error_log ORDER BY id DESC LIMIT 30",
+        ).map(safeErrorSummary),
         lastFlowRun:
           one(
             "SELECT created_at FROM flow_runs WHERE test=0 ORDER BY id DESC LIMIT 1",

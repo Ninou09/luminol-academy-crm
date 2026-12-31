@@ -2008,6 +2008,14 @@ Object.assign(arabic, {
   "Access of each person": "صلاحيات كل شخص",
   "On top of the role, tick or untick what each person may do. Changes apply at their next page load.":
     "إضافة إلى الدور، فعّل أو ألغِ ما يمكن لكل شخص فعله. تُطبق التغييرات عند تحميل صفحته التالي.",
+  "Could not check system status. Try again.": "تعذّر التحقق من حالة النظام. حاول مجددًا.",
+  "Configuration is not a live check. Verify delivery and backups separately.": "الإعداد ليس فحصًا مباشرًا. تحقّق من الإرسال والنسخ الاحتياطية بشكل منفصل.",
+  "configured, not verified": "مُعدّ، غير متحقق منه",
+  "Not applicable (local database)": "لا ينطبق (قاعدة بيانات محلية)",
+  "No confirmed backup": "لا توجد نسخة احتياطية مؤكدة",
+  "Integration configuration": "إعداد التكاملات",
+  "Share only the reference and time with the CRM maintainer.": "شارك المرجع والوقت فقط مع المسؤول عن صيانة النظام.",
+  "Internal request failed": "فشل طلب داخلي",
   "System status": "حالة النظام",
   "Everything that keeps the CRM running. Green is fine; grey only means the service is not connected yet.":
     "كل ما يُشغّل النظام. الأخضر سليم؛ الرمادي يعني أن الخدمة غير متصلة بعد.",

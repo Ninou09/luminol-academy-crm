@@ -2200,6 +2200,14 @@ Object.assign(french, {
   "Access of each person": "Accès de chaque personne",
   "On top of the role, tick or untick what each person may do. Changes apply at their next page load.":
     "En plus du rôle, cochez ou décochez ce que chaque personne peut faire. Les changements s'appliquent à son prochain chargement de page.",
+  "Could not check system status. Try again.": "Impossible de vérifier l’état du système. Réessayez.",
+  "Configuration is not a live check. Verify delivery and backups separately.": "La configuration n’est pas une vérification en direct. Vérifiez séparément les envois et les sauvegardes.",
+  "configured, not verified": "configuré, non vérifié",
+  "Not applicable (local database)": "Non applicable (base locale)",
+  "No confirmed backup": "Aucune sauvegarde confirmée",
+  "Integration configuration": "Configuration des intégrations",
+  "Share only the reference and time with the CRM maintainer.": "Partagez uniquement la référence et l’heure avec le responsable de maintenance du CRM.",
+  "Internal request failed": "Échec d’une requête interne",
   "System status": "État du système",
   "Everything that keeps the CRM running. Green is fine; grey only means the service is not connected yet.":
     "Tout ce qui fait tourner le CRM. Vert = tout va bien ; gris = le service n'est pas encore connecté.",

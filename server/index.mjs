@@ -1,4 +1,5 @@
 import express from "express";
+import { internalErrorDetails } from "./safe-error-log.mjs";
 import {
   canAccessAppointment,
   scopedAppointmentSnapshot,
@@ -4679,12 +4680,17 @@ app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   const status = err.status || 500;
   if (status === 500) {
-    console.error(err);
+    const detail = internalErrorDetails(req);
+    res.setHeader("X-Request-ID", detail.requestId);
+    console.error("crm_internal_error", {
+      requestId: detail.requestId,
+      route: detail.path,
+    });
     try {
       run(
         "INSERT INTO error_log(path, message, created_at) VALUES (?,?,?)",
-        String(req.path).slice(0, 200),
-        String(err?.message || err).slice(0, 500),
+        detail.path,
+        detail.message,
         now(),
       );
       run(
@@ -4699,7 +4705,7 @@ app.use((err, req, res, next) => {
       status === 500
         ? "The operation could not be saved. Refresh and try again."
         : err.message,
-    ...(err.extra || {}),
+    ...(status === 500 ? {} : err.extra || {}),
   });
 });
 export default app;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Plus,
   Play,
@@ -15,6 +15,12 @@ import {
 } from "lucide-react";
 import { useApp } from "./context";
 import { api } from "./types";
+import {
+  integrationStatusLabel,
+  statusCountLabel,
+  validSystemStatus,
+  type SystemStatus,
+} from "./system-status";
 type Row = Record<string, any>;
 import { Badge, Button, Dialog, Empty, Panel } from "./ui";
 import { defaultTemplates } from "./platform";
@@ -1718,7 +1724,9 @@ export function InquiryReviewQueueStatus({
           <div className="status-card" key={label}>
             <small>{t(label)}</small>
             <strong>
-              {typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? (
+              {typeof count === "number" &&
+              Number.isSafeInteger(count) &&
+              count >= 0 ? (
                 <bdi>{count}</bdi>
               ) : (
                 t("Unavailable")
@@ -1728,8 +1736,16 @@ export function InquiryReviewQueueStatus({
         ))}
       </div>
       <p className="form-hint padded-hint">
-        {t("Snapshot checked at")}: {checkedAt && Number.isFinite(Date.parse(checkedAt)) ? (
-          <bdi>{date(checkedAt, { day: "numeric", month: "short", year: "numeric" })} {time(checkedAt)}</bdi>
+        {t("Snapshot checked at")}:{" "}
+        {checkedAt && Number.isFinite(Date.parse(checkedAt)) ? (
+          <bdi>
+            {date(checkedAt, {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            })}{" "}
+            {time(checkedAt)}
+          </bdi>
         ) : (
           t("Unavailable")
         )}
@@ -1738,41 +1754,96 @@ export function InquiryReviewQueueStatus({
   );
 }
 export function StatusPanel() {
-  const { t, date, time, toast } = useApp();
-  const [s, setS] = useState<Row | null>(null);
-  const load = () =>
-    api("/system/status")
-      .then(setS)
-      .catch((e: any) => toast(e.message));
+  const { t, date, time } = useApp();
+  const [s, setS] = useState<SystemStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const activeRequest = useRef<AbortController | null>(null);
+  const load = async () => {
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    setS(null);
+    setFailed(false);
+    setLoading(true);
+    const deadline = window.setTimeout(() => controller.abort(), 12_000);
+    try {
+      const response = await fetch("/api/system/status", {
+        cache: "no-store",
+        credentials: "same-origin",
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error("Unavailable system status");
+      const value: unknown = await response.json();
+      if (!validSystemStatus(value)) throw new Error("Invalid system status");
+      if (activeRequest.current === controller) setS(value);
+    } catch {
+      if (activeRequest.current === controller) setFailed(true);
+    } finally {
+      window.clearTimeout(deadline);
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
+        setLoading(false);
+      }
+    }
+  };
   useEffect(() => {
-    load();
+    void load();
+    return () => {
+      const pending = activeRequest.current;
+      activeRequest.current = null;
+      pending?.abort();
+    };
   }, []);
-  if (!s) return <p className="form-hint padded-hint">{t("Loading…")}</p>;
-  const ok = (v: boolean, label: string) => (
-    <li key={label} className={v ? "ok" : "off"}>
-      <span className="dot" /> {t(label)} — {t(v ? "connected" : "not set up")}
+  const refresh = (
+    <Button
+      type="button"
+      icon={<Activity size={15} aria-hidden="true" />}
+      onClick={load}
+      disabled={loading}
+    >
+      {t("Refresh")}
+    </Button>
+  );
+  if (!s)
+    return (
+      <div className="settings-stack system-status-overview">
+        <Panel title="System status" action={refresh}>
+          <p
+            className="form-hint padded-hint"
+            role={failed ? "alert" : "status"}
+          >
+            {t(
+              failed ? "Could not check system status. Try again." : "Loading…",
+            )}
+          </p>
+        </Panel>
+      </div>
+    );
+  const configured = (v: boolean, label: string, local = false) => (
+    <li key={label}>
+      <span className="dot" aria-hidden="true" /> {t(label)} —{" "}
+      {t(integrationStatusLabel(v, local))}
     </li>
   );
   return (
-    <div className="settings-stack">
+    <div className="settings-stack system-status-overview">
       <Panel
         title="System status"
-        subtitle="Everything that keeps the CRM running. Green is fine; grey only means the service is not connected yet."
-        action={
-          <Button icon={<Activity size={15} />} onClick={load}>
-            {t("Refresh")}
-          </Button>
-        }
+        subtitle="Configuration is not a live check. Verify delivery and backups separately."
+        action={refresh}
       >
         <div className="status-grid">
           <div className="status-card">
             <small>{t("Last backup")}</small>
             <strong>
               {s.lastBackup
-                ? date(s.lastBackup, { day: "numeric", month: "long" })
-                : s.hosted
-                  ? "—"
-                  : t("On this computer")}
+                ? date(s.lastBackup, {
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  })
+                : t("No confirmed backup")}
             </strong>
           </div>
           <div className="status-card">
@@ -1798,44 +1869,58 @@ export function StatusPanel() {
             </strong>
           </div>
         </div>
-        <ul className="status-list">
-          {ok(
-            s.integrations.blob || !s.hosted,
+        <ul className="status-list" aria-label={t("Integration configuration")}>
+          {configured(
+            s.integrations.blob,
             "Cloud storage and daily backups",
+            !s.hosted,
           )}
-          {ok(s.integrations.cron, "Daily automatic tasks (cron)")}
-          {ok(s.integrations.whatsapp, "WhatsApp Business")}
-          {ok(s.integrations.mail, "E-mail sending")}
-          {ok(s.integrations.chargily, "Online payment (Chargily)")}
-          {ok(s.integrations.ai, "AI assistant (Claude)")}
-          {ok(s.integrations.push, "Push notifications on the phone")}
+          {configured(s.integrations.cron, "Daily automatic tasks (cron)")}
+          {configured(s.integrations.whatsapp, "WhatsApp Business")}
+          {configured(s.integrations.mail, "E-mail sending")}
+          {configured(s.integrations.chargily, "Online payment (Chargily)")}
+          {configured(s.integrations.ai, "AI assistant (Claude)")}
+          {configured(s.integrations.push, "Push notifications on the phone")}
         </ul>
         <dl className="settings-list">
-          {Object.entries(s.counts).map(([k, v]) => (
-            <div key={k}>
-              <dt>{t(`count:${k}`)}</dt>
-              <dd>{String(v)}</dd>
-            </div>
-          ))}
+          {Object.entries(s.counts).map(([key, value]) => {
+            const label = statusCountLabel(key);
+            return label ? (
+              <div key={key}>
+                <dt>{t(label)}</dt>
+                <dd>{String(value)}</dd>
+              </div>
+            ) : null;
+          })}
           <div>
             <dt>{t("Database version")}</dt>
             <dd>{s.migrations.length}</dd>
           </div>
         </dl>
       </Panel>
-      <InquiryReviewQueueStatus queue={s.inquiryReviewQueue} checkedAt={s.time} />
+      <InquiryReviewQueueStatus
+        queue={s.inquiryReviewQueue}
+        checkedAt={s.time}
+      />
       {s.errors.length > 0 && (
         <Panel
           title="Recent errors"
-          subtitle="Technical messages. Send them to the person who maintains the CRM if something does not work."
+          className="system-status-errors"
+          subtitle="Share only the reference and time with the CRM maintainer."
         >
           <ul className="flow-log padded">
-            {s.errors.map((e: Row) => (
+            {s.errors.map((e) => (
               <li key={e.id}>
                 <small>
-                  {date(e.created_at)} {time(e.created_at)} · {e.path}
+                  {date(e.created_at)} {time(e.created_at)}
                 </small>{" "}
-                {e.message}
+                {t("Internal request failed")}
+                {e.reference && (
+                  <>
+                    {" "}
+                    · <bdi>{e.reference}</bdi>
+                  </>
+                )}
               </li>
             ))}
           </ul>
