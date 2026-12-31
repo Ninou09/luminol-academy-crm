@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BadgeCheck,
   CheckCircle2,
@@ -777,71 +777,185 @@ export function PublicFormPage() {
 export function PublicChatPage() {
   const { lang, setLang, t } = useLang();
   const embed = new URLSearchParams(window.location.search).has("embed");
-  const [info, setInfo] = useState<any>(null);
+  const [info, setInfo] = useState<{
+    academy: string;
+    questions: string[];
+  } | null>(null);
   const [token, setToken] = useState("");
   const [msgs, setMsgs] = useState<{ from: string; text: string }[]>([]);
   const [q, setQ] = useState("");
   const [askContact, setAskContact] = useState(false);
   const [contact, setContact] = useState({ name: "", phone: "" });
+  const [consent, setConsent] = useState(false);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
+  const [expired, setExpired] = useState(false);
   const [error, setError] = useState("");
+  const inFlight = useRef(false);
+  const callbackAttempt = useRef<{
+    token: string;
+    lang: string;
+    name: string;
+    phone: string;
+    consent: true;
+  } | null>(null);
+  const messageUnconfirmed =
+    "We could not confirm a reply. Your message is still available to try again.";
+  const callbackUnconfirmed =
+    "We could not confirm your callback request. You can retry the same request or contact the academy.";
+  const validToken = (v: unknown): v is string =>
+    typeof v === "string" && /^[A-Za-z0-9_-]{24}$/.test(v);
+  const validId = (v: unknown) =>
+    typeof v === "number" && Number.isSafeInteger(v) && v > 0;
   useEffect(() => {
+    let active = true;
     api("/public/bot/info")
-      .then(setInfo)
+      .then((r) => {
+        if (
+          active &&
+          typeof r?.academy === "string" &&
+          Array.isArray(r.questions) &&
+          r.questions.every((q: unknown) => typeof q === "string")
+        )
+          setInfo(r);
+      })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
   async function send(text: string) {
-    if (!text.trim()) return;
-    setQ("");
-    setError("");
-    const next = [...msgs, { from: "client", text }];
-    setMsgs(next);
+    if (inFlight.current || done || uncertain || expired || !text.trim())
+      return;
+    inFlight.current = true;
     setBusy(true);
+    setError("");
     try {
-      const r = await api("/public/bot", { message: text, token, lang });
+      const r = await api(
+        "/public/bot",
+        { message: text, token, lang },
+        "POST",
+        undefined,
+        0,
+      );
+      if (
+        !validToken(r?.token) ||
+        typeof r.reply !== "string" ||
+        !r.reply.trim() ||
+        typeof r.ask_contact !== "boolean"
+      )
+        throw new Error("Unconfirmed chat reply");
       setToken(r.token);
-      setMsgs([...next, { from: "bot", text: r.reply }]);
+      setMsgs((history) => [
+        ...history,
+        { from: "client", text },
+        { from: "bot", text: r.reply },
+      ]);
+      setQ("");
       if (r.ask_contact) setAskContact(true);
-    } catch (e: any) {
-      setError(t(e.message));
+    } catch {
+      setQ(text);
+      setError(messageUnconfirmed);
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
   async function leave(e: React.FormEvent) {
     e.preventDefault();
+    if (
+      inFlight.current ||
+      done ||
+      expired ||
+      !askContact ||
+      !validToken(token) ||
+      !consent
+    )
+      return;
+    if (!callbackAttempt.current) {
+      if (!contact.name.trim() || !contact.phone.trim()) return;
+      callbackAttempt.current = {
+        token,
+        lang,
+        name: contact.name,
+        phone: contact.phone,
+        consent: true,
+      };
+    }
+    const body = callbackAttempt.current;
+    inFlight.current = true;
     setBusy(true);
     setError("");
     try {
-      const r = await api("/public/bot", {
-        token,
-        lang,
-        ...contact,
-        transcript: msgs,
-      });
-      setMsgs([...msgs, { from: "bot", text: r.reply }]);
+      // The callback contains only the approved contact details; the chat
+      // transcript never leaves the current page in this callback.
+      const r = await api("/public/bot", body, "POST", undefined, 0);
+      if (
+        r?.done !== true ||
+        r.token !== body.token ||
+        !validId(r.intake_id) ||
+        !validId(r.task_id) ||
+        typeof r.reply !== "string" ||
+        !r.reply.trim()
+      )
+        throw new Error("Unconfirmed callback receipt");
+      setMsgs((history) => [...history, { from: "bot", text: r.reply }]);
+      setContact({ name: "", phone: "" });
+      setConsent(false);
+      callbackAttempt.current = null;
+      setUncertain(false);
       setDone(true);
       setAskContact(false);
-    } catch (err: any) {
-      setError(t(err.message));
+    } catch (err) {
+      const serverError = err as { status?: number };
+      if (serverError?.status === 400) {
+        callbackAttempt.current = null;
+        setUncertain(false);
+        setError(
+          "Check your name, phone number and consent before trying again.",
+        );
+      } else if (serverError?.status === 409) {
+        setExpired(true);
+        setUncertain(false);
+        setError(
+          "This conversation is no longer available for a callback. Contact the academy or start a new conversation.",
+        );
+      } else {
+        // Keep the exact request for a deliberate same-session retry. The
+        // server deduplicates this bounded, reply-only inquiry.
+        setUncertain(true);
+        setError(callbackUnconfirmed);
+      }
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
+  const callbackLocked = busy || uncertain || expired;
   const body = (
     <div className={`booking-card chat-card ${embed ? "embedded" : ""}`}>
       <h1>{info?.academy || "Luminol Academy"}</h1>
       <p className="muted">
+        {t("Ask your question or request a callback from the academy.")}
+      </p>
+      <p className="muted">
         {t(
-          "Ask your question: we answer right away, or a person calls you back.",
+          "Do not share medical or other private information. Only the name and phone number you approve are saved for a callback.",
         )}
       </p>
-      <div className="chat-log">
-        {msgs.length === 0 && info?.questions?.length > 0 && (
+      <div className="chat-log" role="log" aria-live="polite">
+        {msgs.length === 0 && info && info.questions.length > 0 && (
           <div className="chip-row">
             {info.questions.map((x: string) => (
-              <button key={x} className="chip" onClick={() => send(x)}>
+              <button
+                key={x}
+                type="button"
+                className="chip"
+                disabled={busy || uncertain || expired}
+                style={{ minHeight: 44 }}
+                onClick={() => send(x)}
+              >
                 {x}
               </button>
             ))}
@@ -855,14 +969,23 @@ export function PublicChatPage() {
             <p dir="auto">{m.text}</p>
           </div>
         ))}
-        {busy && <div className="assistant-msg assistant typing">…</div>}
+        {busy && (
+          <div className="assistant-msg assistant typing" role="status">
+            …
+          </div>
+        )}
       </div>
       {askContact && !done && (
         <form className="chat-contact" onSubmit={leave}>
-          <strong>{t("Leave your name and number, we call you back:")}</strong>
+          <strong>
+            {t("Leave your name and number to request a callback:")}
+          </strong>
           <input
             required
+            aria-label={t("Name")}
             placeholder={t("Name")}
+            maxLength={100}
+            disabled={callbackLocked}
             value={contact.name}
             onChange={(e) => setContact({ ...contact, name: e.target.value })}
           />
@@ -871,16 +994,51 @@ export function PublicChatPage() {
             type="tel"
             dir="ltr"
             inputMode="tel"
+            aria-label={t("Phone")}
             placeholder="0555 00 00 00"
+            maxLength={40}
+            disabled={callbackLocked}
             value={contact.phone}
             onChange={(e) => setContact({ ...contact, phone: e.target.value })}
           />
-          <button className="button primary" disabled={busy}>
-            {t("Call me back")}
+          <label
+            style={{
+              minHeight: 44,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={consent}
+              disabled={callbackLocked}
+              onChange={(e) => setConsent(e.target.checked)}
+            />
+            <span>
+              {t(
+                "I agree to be contacted about this request. My chat messages are not saved for the callback.",
+              )}
+            </span>
+          </label>
+          <button
+            type="submit"
+            className="button primary"
+            style={{ minHeight: 44 }}
+            disabled={
+              busy ||
+              expired ||
+              !consent ||
+              !contact.name.trim() ||
+              !contact.phone.trim()
+            }
+            aria-busy={busy}
+          >
+            {t(uncertain ? "Retry callback request" : "Call me back")}
           </button>
         </form>
       )}
-      {!done && (
+      {!done && !uncertain && !expired && (
         <form
           className="assistant-input"
           onSubmit={(e) => {
@@ -890,17 +1048,28 @@ export function PublicChatPage() {
         >
           <input
             dir="auto"
+            disabled={busy}
+            maxLength={1000}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={t("Write your message…")}
             aria-label={t("Write your message…")}
           />
-          <button className="button primary" disabled={busy || !q.trim()}>
+          <button
+            type="submit"
+            className="button primary"
+            style={{ minHeight: 44 }}
+            disabled={busy || !q.trim()}
+          >
             {t("Send")}
           </button>
         </form>
       )}
-      {error && <div className="form-error">{error}</div>}
+      {error && (
+        <div role="alert" className="form-error">
+          {t(error)}
+        </div>
+      )}
     </div>
   );
   if (embed) return <div className="embed-form">{body}</div>;

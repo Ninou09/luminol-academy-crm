@@ -2431,6 +2431,24 @@ Object.assign(arabic, {
   "Specialists and welcome": "الأخصائيون والاستقبال",
   "Rooms and place": "القاعات والمكان",
   "Progress and results": "التقدم والنتائج",
+  "Ask your question or request a callback from the academy.":
+    "اطرح سؤالك أو اطلب من الأكاديمية معاودة الاتصال.",
+  "Do not share medical or other private information. Only the name and phone number you approve are saved for a callback.":
+    "لا تشارك معلومات طبية أو خاصة. يُحفظ فقط الاسم ورقم الهاتف اللذان توافق عليهما لطلب الاتصال.",
+  "We could not confirm a reply. Your message is still available to try again.":
+    "لم نتمكن من تأكيد الرد. رسالتك ما زالت متاحة لإعادة المحاولة.",
+  "We could not confirm your callback request. You can retry the same request or contact the academy.":
+    "لم نتمكن من تأكيد طلب معاودة الاتصال. يمكنك إعادة المحاولة بالطلب نفسه أو التواصل مع الأكاديمية.",
+  "Check your name, phone number and consent before trying again.":
+    "تحقق من الاسم ورقم الهاتف والموافقة قبل إعادة المحاولة.",
+  "This conversation is no longer available for a callback. Contact the academy or start a new conversation.":
+    "لم تعد هذه المحادثة متاحة لطلب الاتصال. تواصل مع الأكاديمية أو ابدأ محادثة جديدة.",
+  "Leave your name and number to request a callback:":
+    "اترك اسمك ورقمك لطلب معاودة الاتصال:",
+  "I agree to be contacted about this request. My chat messages are not saved for the callback.":
+    "أوافق على التواصل معي بخصوص هذا الطلب. لا تُحفظ رسائل المحادثة لطلب الاتصال.",
+  "Retry callback request":
+    "إعادة محاولة طلب الاتصال",
   "Ask your question: we answer right away, or a person calls you back.":
     "اطرح سؤالك: نجيبك فورًا أو يتصل بك شخص.",
   "Leave your name and number, we call you back:": "اترك اسمك ورقمك وسنتصل بك:",

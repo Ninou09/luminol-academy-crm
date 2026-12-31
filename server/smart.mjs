@@ -6,6 +6,10 @@
  * answers and medical data are never read by either engine.
  */
 import Anthropic from "@anthropic-ai/sdk";
+import {
+  isPublicChatSessionCurrent,
+  queuePublicChatCallback,
+} from "./public-chat-callback.mjs";
 import { randomBytes } from "node:crypto";
 import { all, one, run, insert, transaction, audit, now } from "./db.mjs";
 import { helpArticles } from "./help.mjs";
@@ -1259,7 +1263,7 @@ export function installSmart(
   });
 }
 
-/** Public chat for the website widget. Messages are kept once a phone is given. */
+/** Public chat for the website widget. Callback details enter staff review; transcripts are not saved. */
 export function installPublicBot(app) {
   const hits = new Map();
   app.post("/api/public/bot", (req, res, next) => {
@@ -1277,11 +1281,29 @@ export function installPublicBot(app) {
       hits.set(ip, [...recent, Date.now()]);
       const b = req.body || {};
       const message = str(b.message, 1000);
-      const lang = b.lang === "ar" ? "ar" : "fr";
-      let session = b.token
-        ? one("SELECT * FROM bot_sessions WHERE token=?", str(b.token, 64))
-        : null;
-      if (!session) {
+      const lang = b.lang === "ar" ? "ar" : b.lang === "en" ? "en" : "fr";
+      let session =
+        typeof b.token === "string" && /^[A-Za-z0-9_-]{24}$/.test(b.token)
+          ? one("SELECT * FROM bot_sessions WHERE token=?", b.token)
+          : null;
+      const callback = ["name", "phone", "consent", "transcript"].some((key) =>
+        Object.hasOwn(b, key),
+      );
+      if (callback) {
+        const receipt = queuePublicChatCallback(session, b, lang);
+        return res.json({
+          token: session.token,
+          reply:
+            lang === "ar"
+              ? "تم تسجيل طلب الاتصال ليراجعه فريق الأكاديمية."
+              : lang === "en"
+                ? "Your callback request has been recorded for the academy team to review."
+                : "Votre demande de rappel a été enregistrée pour examen par l’équipe.",
+          done: true,
+          ...receipt,
+        });
+      }
+      if (!isPublicChatSessionCurrent(session)) {
         const token = randomBytes(18).toString("base64url");
         insert("bot_sessions", {
           token,
@@ -1290,105 +1312,6 @@ export function installPublicBot(app) {
           created_at: now(),
         });
         session = one("SELECT * FROM bot_sessions WHERE token=?", token);
-      }
-      // The visitor leaves a name and phone: a client and a request are created.
-      if (b.name && b.phone) {
-        const name = str(b.name, 100);
-        const phone = str(b.phone, 40);
-        if (phone.replace(/\D/g, "").length < 8)
-          return res.status(400).json({ error: "Enter a valid phone number." });
-        const contactId = transaction(() => {
-          const tail = phone.replace(/\D/g, "").slice(-9);
-          let c = all("SELECT id, phone FROM contacts WHERE phone<>''").find(
-            (x) => x.phone.replace(/\D/g, "").endsWith(tail),
-          );
-          const id =
-            c?.id ??
-            insert("contacts", {
-              name,
-              email: "",
-              phone,
-              language: lang === "ar" ? "Arabic" : "French",
-              consent: 1,
-              guardian: "",
-              notes: "",
-              created_at: now(),
-            });
-          const owner =
-            one(
-              "SELECT id FROM users WHERE active=1 AND role='admissions' ORDER BY id",
-            )?.id ||
-            one("SELECT id FROM users WHERE role='admin' ORDER BY id")?.id;
-          insert("opportunities", {
-            contact_id: id,
-            program_id: null,
-            owner_id: owner,
-            service_type: "Other",
-            interest: str(b.topic, 180) || "Chat du site",
-            stage: "New inquiry",
-            source: "Chat du site",
-            campaign: "",
-            tags: "chat",
-            notes: (b.transcript || [])
-              .map(
-                (m) =>
-                  `${m.from === "bot" ? "Bot" : "Client"}: ${str(m.text, 500)}`,
-              )
-              .join("\n")
-              .slice(0, 4000),
-            expected_date: "",
-            created_at: now(),
-            stage_at: now(),
-            version: 1,
-          });
-          insert("tasks", {
-            contact_id: id,
-            owner_id: owner,
-            title: "Rappeler (chat du site)",
-            due_at: now(),
-            priority: "High",
-            status: "Open",
-            created_at: now(),
-            version: 1,
-          });
-          for (const m of (b.transcript || []).slice(-20))
-            insert("messages", {
-              contact_id: id,
-              direction: m.from === "bot" ? "out" : "in",
-              channel: "other",
-              body: `${m.from === "bot" ? "🤖 " : ""}${str(m.text, 1000)}`,
-              outcome: "",
-              user_id: null,
-              external_id: "",
-              created_at: now(),
-              read_at: m.from === "bot" ? now() : null,
-              intent: "",
-            });
-          if (
-            !one("SELECT contact_id FROM conversations WHERE contact_id=?", id)
-          )
-            insert("conversations", {
-              contact_id: id,
-              status: "New",
-              assignee_id: null,
-              updated_at: now(),
-            });
-          run(
-            "UPDATE bot_sessions SET contact_id=? WHERE id=?",
-            id,
-            session.id,
-          );
-          return id;
-        });
-        return res.json({
-          token: session.token,
-          reply:
-            lang === "ar"
-              ? "شكرًا! سيتصل بك فريقنا قريبًا جدًا."
-              : "Merci ! Notre équipe vous rappelle très bientôt.",
-          done: true,
-          contact_id: contactId,
-        });
       }
       if (!message) return res.status(400).json({ error: "Write a message." });
       const r = botReply(message);
@@ -1404,8 +1327,10 @@ export function installPublicBot(app) {
         reply:
           r.reply ||
           (lang === "ar"
-            ? "سؤال جيد! اترك اسمك ورقمك وسيجيبك أحد أعضاء الفريق."
-            : "Bonne question ! Laissez votre nom et votre numéro, un membre de l'équipe vous répond."),
+            ? "سؤال جيد! اترك اسمك ورقمك ليتمكن فريق الأكاديمية من الرد."
+            : lang === "en"
+              ? "Leave your name and number so the academy team can respond."
+              : "Bonne question ! Laissez votre nom et votre numéro, un membre de l'équipe pourra vous répondre."),
         ask_contact: ask,
         urgent: !!r.urgent,
       });
