@@ -984,6 +984,14 @@ Object.assign(arabic, {
   Connected: "متصل",
   "Not connected": "غير متصل",
   Hello: "مرحبا",
+  "Your client space is temporarily unavailable. Please try again.":
+    "مساحتك الخاصة غير متاحة مؤقتًا. يرجى المحاولة مرة أخرى.",
+  "Loading your client space…":
+    "جارٍ تحميل مساحتك الخاصة…",
+  "The payment page could not be opened. Contact the academy before trying again.":
+    "تعذر فتح صفحة الدفع. تواصل مع الأكاديمية قبل إعادة المحاولة.",
+  "This link is no longer valid. Ask the academy for a new one.":
+    "لم يعد هذا الرابط صالحًا. اطلب رابطًا جديدًا من الأكاديمية.",
   "My appointments": "مواعيدي",
   "My marks": "علاماتي",
   "My certificates": "شهاداتي",

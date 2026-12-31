@@ -8,6 +8,7 @@ import {
   ShieldX,
 } from "lucide-react";
 import { api } from "./types";
+import { hasPortalSnapshot, portalSafeLink } from "./portal-read-boundary";
 import { arabic } from "./i18n";
 import { french } from "./french";
 
@@ -228,19 +229,42 @@ export function PortalPage() {
   const { lang, setLang, t } = useLang();
   const token = window.location.pathname.split("/").pop() || "";
   const [d, setD] = useState<any>(null);
-  const [error, setError] = useState("");
+  const [readStatus, setReadStatus] = useState<
+    "loading" | "ready" | "invalid" | "unavailable"
+  >("loading");
+  const [attempt, setAttempt] = useState(0);
+  const [paymentError, setPaymentError] = useState(false);
+  const endpoint = `/portal/${encodeURIComponent(token)}`;
   useEffect(() => {
-    api(`/portal/${encodeURIComponent(token)}`)
-      .then(setD)
-      .catch((e) => setError(t(e.message)));
-  }, []);
+    let active = true;
+    api(endpoint)
+      .then((r) => {
+        if (!active) return;
+        if (!hasPortalSnapshot(r)) {
+          setD(null);
+          setReadStatus("unavailable");
+          return;
+        }
+        setD(r);
+        setReadStatus("ready");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setD(null);
+        setReadStatus(error?.status === 404 ? "invalid" : "unavailable");
+      });
+    return () => {
+      active = false;
+    };
+  }, [endpoint, attempt]);
   async function pay(id: number) {
+    setPaymentError(false);
     try {
       window.location.href = (
         await api(`/portal/${encodeURIComponent(token)}/pay/${id}`, {})
       ).url;
-    } catch (e: any) {
-      setError(t(e.message));
+    } catch {
+      setPaymentError(true);
     }
   }
   const dt = (iso: string) =>
@@ -253,14 +277,41 @@ export function PortalPage() {
     });
   return (
     <Shell lang={lang} setLang={setLang}>
-      {error && (
-        <div className="booking-card center">
-          <ShieldX size={44} className="bad" />
-          <p>{error}</p>
+      {readStatus === "loading" && (
+        <div className="booking-card center" role="status">
+          <LoaderCircle className="spin" aria-hidden="true" />
+          <p>{t("Loading your client space…")}</p>
         </div>
       )}
-      {!d && !error && <LoaderCircle className="spin" />}
-      {d && (
+      {readStatus === "invalid" && (
+        <div className="booking-card center" role="alert">
+          <p>
+            {t("This link is no longer valid. Ask the academy for a new one.")}
+          </p>
+        </div>
+      )}
+      {readStatus === "unavailable" && (
+        <div className="booking-card center">
+          <p className="form-error" role="alert">
+            {t(
+              "Your client space is temporarily unavailable. Please try again.",
+            )}
+          </p>
+          <button
+            type="button"
+            className="button primary"
+            style={{ minHeight: 44 }}
+            onClick={() => {
+              setD(null);
+              setReadStatus("loading");
+              setAttempt((n) => n + 1);
+            }}
+          >
+            {t("Retry")}
+          </button>
+        </div>
+      )}
+      {readStatus === "ready" && d && (
         <div className="portal">
           <h1>
             {t("Hello")} {d.name.split(" ")[0]} 👋
@@ -283,10 +334,10 @@ export function PortalPage() {
                   {a.location ? ` · ${a.location}` : ""}
                   {a.status === "Pending" ? ` · ${t("To confirm")}` : ""}
                 </span>
-                {a.meeting_url && (
+                {portalSafeLink(a.meeting_url, true) && (
                   <a
                     className="button small primary"
-                    href={a.meeting_url}
+                    href={portalSafeLink(a.meeting_url, true) || undefined}
                     target="_blank"
                     rel="noreferrer"
                   >
@@ -342,9 +393,17 @@ export function PortalPage() {
                   <h3 className="portal-sub">{t("Lesson materials")}</h3>
                   {g.materials.map((m: any, i: number) => (
                     <div key={i} className="portal-row">
-                      <a href={m.url} target="_blank" rel="noreferrer">
-                        {m.title}
-                      </a>
+                      {portalSafeLink(m.url) ? (
+                        <a
+                          href={portalSafeLink(m.url) || undefined}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {m.title}
+                        </a>
+                      ) : (
+                        <span>{m.title}</span>
+                      )}
                     </div>
                   ))}
                 </>
@@ -391,7 +450,10 @@ export function PortalPage() {
                     {c.cohort}
                     {c.level ? ` · ${c.level}` : ""}
                   </span>
-                  <a className="button small" href={`/verify/${c.code}`}>
+                  <a
+                    className="button small"
+                    href={`/verify/${encodeURIComponent(c.code)}`}
+                  >
                     {t("Check")}
                   </a>
                 </div>
@@ -400,6 +462,13 @@ export function PortalPage() {
           )}
           <section className="booking-step">
             <h2>{t("To pay")}</h2>
+            {paymentError && (
+              <p className="form-error" role="alert">
+                {t(
+                  "The payment page could not be opened. Contact the academy before trying again.",
+                )}
+              </p>
+            )}
             {!d.charges.length && (
               <p className="muted">{t("Nothing to pay. Thank you!")}</p>
             )}
