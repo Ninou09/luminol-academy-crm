@@ -1,4 +1,8 @@
 export const arabic: Record<string, string> = {
+  "Please sign in to your workspace.": "يرجى تسجيل الدخول إلى مساحة عملك.",
+  "Unable to load data. Try again.": "تعذّر تحميل البيانات. حاول مجددًا.",
+  "The request result is unconfirmed. Check before trying again.":
+    "تعذّر تأكيد نتيجة الطلب. تحقّق منها قبل المحاولة مجددًا.",
   "CRM inquiry review queue": "طلبات نظام الإدارة بانتظار المراجعة",
   "These are local inquiries awaiting review, not delivery attempts or failed access decisions. Check Admissions to reconcile the records.":
     "هذه طلبات محلية بانتظار المراجعة وليست محاولات إرسال أو قرارات وصول فاشلة. راجع قسم التسجيلات لتسوية السجلات.",
