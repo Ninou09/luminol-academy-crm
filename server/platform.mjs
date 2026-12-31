@@ -30,6 +30,11 @@ import {
   chargilyConfigured,
 } from "./integrations.mjs";
 import { mailConfigured } from "./security.mjs";
+import {
+  publicFormRequestIdentity,
+  readPublicFormReceipt,
+  storePublicFormReceipt,
+} from "./public-form-receipt.mjs";
 
 const fail = (message, status = 400) => {
   throw Object.assign(new Error(message), { status });
@@ -1150,48 +1155,74 @@ export function installPlatformPublic(app) {
   });
   app.post("/api/public/forms/:slug", (req, res, next) => {
     try {
-      const f = one(
-        "SELECT * FROM forms WHERE slug=? AND active=1",
-        str(req.params.slug, 80),
-      );
-      if (!f) fail("This form is not available.", 404);
+      const slug = str(req.params.slug, 80);
+      if (req.query.preview === "1")
+        throw Object.assign(new Error("Preview only. No enquiry was sent."), {
+          status: 400,
+          extra: { code: "FORM_PREVIEW_ONLY" },
+        });
       const b = req.body || {};
-      // Spam: hidden field filled, sent too fast, or too many from one address.
-      const key = ipKey(req);
-      const recent = (hits.get(key) || []).filter(
-        (t) => Date.now() - t < 600000,
-      );
-      if (b.website || Number(b.elapsed_ms) < 2500 || recent.length >= 5) {
+      // Keep silent no-write honeypot/timing behavior without manufacturing IDs.
+      if (b.website || Number(b.elapsed_ms) < 2500) {
+        const f = one("SELECT id FROM forms WHERE slug=? AND active=1", slug);
+        if (!f) fail("This form is not available.", 404);
         run("UPDATE forms SET spam=spam+1 WHERE id=?", f.id);
         return res.json({ ok: true });
       }
-      hits.set(key, [...recent, Date.now()]);
-      const fields = json(f.fields, []);
-      const answers =
-        b.answers && typeof b.answers === "object" ? b.answers : {};
-      const get = (map) => {
-        const field = fields.find((x) => x.map === map);
-        return field ? str(answers[field.key], 1000) : "";
-      };
-      for (const field of fields)
-        if (field.required && !str(answers[field.key]))
-          fail(`${field.label} is required.`);
-      if (f.consent_text && !b.consent) fail("Please accept the consent.");
-      const name = get("name") || "Client";
-      const phone = get("phone");
-      const email = get("email").toLowerCase();
-      if (!phone && !email) fail("Enter a phone number or an email.");
-      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-        fail("Enter a valid email address.");
-      const result = transaction(() => {
+      const identity = publicFormRequestIdentity(
+        req.headers["idempotency-key"],
+        slug,
+        b,
+      );
+      if (!identity) fail("A valid enquiry request key is required.");
+      const time = Date.now();
+      const outcome = transaction(() => {
+        const previous = readPublicFormReceipt(identity, time);
+        if (previous) return { receipt: previous, created: false };
+        const f = one("SELECT * FROM forms WHERE slug=? AND active=1", slug);
+        if (!f) fail("This form is not available.", 404);
+        const key = ipKey(req);
+        const recent = (hits.get(key) || []).filter((t) => time - t < 600000);
+        if (recent.length >= 5) {
+          run("UPDATE forms SET spam=spam+1 WHERE id=?", f.id);
+          return { receipt: {}, created: false };
+        }
+        hits.set(key, [...recent, time]);
+        const fields = json(f.fields, []);
+        const answers =
+          b.answers &&
+          typeof b.answers === "object" &&
+          !Array.isArray(b.answers)
+            ? b.answers
+            : {};
+        const get = (map) => {
+          const field = fields.find((x) => x.map === map);
+          return field ? str(answers[field.key], 1000) : "";
+        };
+        for (const field of fields)
+          if (field.required && !str(answers[field.key]))
+            fail(`${field.label} is required.`);
+        if (f.consent_text && b.consent !== true)
+          fail("Please accept the consent.");
+        const name = get("name") || "Client";
+        const phone = get("phone");
+        const email = get("email").toLowerCase();
+        if (!phone && !email) fail("Enter a phone number or an email.");
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+          fail("Enter a valid email address.");
         let c = findContact(phone, email);
         if (!c) {
           const id = insert("contacts", {
             name: str(name, 100),
             email,
             phone: str(phone, 40),
-            language: b.lang === "ar" ? "Arabic" : "French",
-            consent: b.consent ? 1 : 0,
+            language:
+              identity.lang === "ar"
+                ? "Arabic"
+                : identity.lang === "en"
+                  ? "English"
+                  : "French",
+            consent: b.consent === true ? 1 : 0,
             guardian: "",
             notes: "",
             created_at: now(),
@@ -1246,10 +1277,20 @@ export function installPlatformPublic(app) {
         });
         run("UPDATE forms SET submissions=submissions+1 WHERE id=?", f.id);
         audit(owner, c.id, `Form sent: ${f.title}.`, "inquiry");
-        return { contact_id: c.id, opportunity_id: opp };
+        // The contact lookup may project only a subset of columns; read the
+        // current row for the stable receipt identity.
+        const savedContact = one(
+          "SELECT id,created_at FROM contacts WHERE id=?",
+          c.id,
+        );
+        storePublicFormReceipt(identity, f, savedContact, opp, time);
+        return {
+          receipt: { contact_id: c.id, opportunity_id: opp },
+          created: true,
+        };
       });
-      pumpEvents();
-      res.json({ ok: true, ...result });
+      if (outcome.created) pumpEvents();
+      res.json({ ok: true, ...outcome.receipt });
     } catch (e) {
       next(e);
     }

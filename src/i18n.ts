@@ -2162,6 +2162,24 @@ Object.assign(arabic, {
   "Apply a promo code": "تطبيق رمز تخفيض",
   "Tag or segment": "وسم أو شريحة",
   "All tags and segments": "كل الأوسمة والشرائح",
+  "We could not confirm your enquiry. Retry the same request here, or contact the academy before sending another one.":
+    "تعذر علينا تأكيد طلبك. أعد إرسال الطلب نفسه هنا أو تواصل مع الأكاديمية قبل إرسال طلب جديد.",
+  "We could not confirm your enquiry. Please contact the academy before sending another one.":
+    "تعذر علينا تأكيد طلبك. يرجى التواصل مع الأكاديمية قبل تقديم طلب جديد.",
+  "We could not verify this enquiry. Please contact the academy.":
+    "تعذر التحقق من طلبك. يرجى التواصل مع الأكاديمية.",
+  "The original enquiry is no longer available. Please contact the academy.":
+    "الطلب الأصلي لم يعد متاحًا. يرجى التواصل مع الأكاديمية.",
+  "Preview only. No enquiry will be sent.":
+    "معاينة فقط. لن يتم إرسال أي طلب.",
+  "Please wait a moment before sending your enquiry.":
+    "يرجى الانتظار لحظة قبل إرسال طلبك.",
+  "Retry the same enquiry":
+    "إعادة إرسال الطلب نفسه",
+  "A valid enquiry request key is required.":
+    "يلزم مفتاح صالح للطلب.",
+  "Preview only. No enquiry was sent.":
+    "معاينة فقط. لم يتم إرسال أي طلب.",
   "Thank you, your request was sent.": "شكرًا، تم إرسال طلبك.",
   "The academy will contact you very soon.": "ستتصل بك الأكاديمية قريبًا جدًا.",
   Pending: "قيد الانتظار",

@@ -8733,19 +8733,43 @@ label.rule {
 }
 .public-form {
   display: grid;
+  position: relative;
+  min-width: 0;
   gap: 4px;
+}
+.public-form > *, .public-form label {
+  min-width: 0;
+}
+.public-form input:not([type="checkbox"]), .public-form textarea, .public-form select {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.public-form button[type="submit"] {
+  min-height: 44px;
+}
+.public-form + .form-error {
+  color: #8f3d31;
+  overflow-wrap: anywhere;
 }
 .public-form input,
 .public-form select {
   min-height: 48px;
   font-size: 16px;
 }
-.hp-field {
-  position: absolute !important;
-  left: -9999px;
+.public-form input.hp-field {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
   width: 1px;
   height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
   opacity: 0;
+  pointer-events: none;
+  clip-path: inset(50%);
+  overflow: hidden;
 }
 .consent-check {
   margin: 10px 0;
