@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BadgeCheck,
   CheckCircle2,
@@ -82,23 +82,52 @@ function Shell({
 export function ResetPage() {
   const { lang, setLang, t } = useLang();
   const token = new URLSearchParams(window.location.search).get("token") || "";
+  const validToken = /^[a-f0-9]{64}$/.test(token);
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+  const [closed, setClosed] = useState(false);
+  const inFlight = useRef(false);
+  const expired = "This link has expired. Ask for a new one.";
+  const unconfirmed =
+    "We could not confirm the password change. Try signing in with your new password. If that fails, request a new link.";
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (inFlight.current || closed || done || !validToken) return;
     setError("");
-    if (password !== again)
-      return setError(t("The two passwords are different."));
+    if (password !== again) return setError("The two passwords are different.");
+    if (password.length < 10 || password.length > 200)
+      return setError(
+        "The password must contain between 10 and 200 characters.",
+      );
+    inFlight.current = true;
     setBusy(true);
     try {
-      await api("/password/reset", { token, password });
+      const receipt = await api(
+        "/password/reset",
+        { token, password },
+        "POST",
+        undefined,
+        0,
+      );
+      if (receipt?.ok !== true) throw new Error("Unconfirmed receipt");
       setDone(true);
-    } catch (err: any) {
-      setError(t(err.message));
+    } catch (err) {
+      // The one-time token may have been used if the response was lost.
+      // Do not automatically retry with private credentials or claim success.
+      const serverError = err as { status?: number; message?: string };
+      setError(
+        serverError?.status === 400 && serverError.message === expired
+          ? expired
+          : unconfirmed,
+      );
+      setClosed(true);
     } finally {
+      setPassword("");
+      setAgain("");
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -106,12 +135,21 @@ export function ResetPage() {
     <Shell lang={lang} setLang={setLang}>
       <div className="booking-card">
         {done ? (
-          <div className="center">
+          <div className="center" role="status">
             <CheckCircle2 size={44} className="ok" />
             <h1>{t("Password changed")}</h1>
             <p>{t("You can now sign in with your new password.")}</p>
-            <a className="button primary" href="/">
+            <a className="button primary" href="/" style={{ minHeight: 44 }}>
               {t("Sign in")}
+            </a>
+          </div>
+        ) : !validToken || closed ? (
+          <div className="center">
+            <p role="alert" className="form-error">
+              {t(!validToken ? expired : error)}
+            </p>
+            <a className="button primary" href="/" style={{ minHeight: 44 }}>
+              {t("Back to sign in")}
             </a>
           </div>
         ) : (
@@ -126,7 +164,9 @@ export function ResetPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 minLength={10}
+                maxLength={200}
                 required
+                disabled={busy}
                 autoComplete="new-password"
               />
             </label>
@@ -137,13 +177,27 @@ export function ResetPage() {
                 value={again}
                 onChange={(e) => setAgain(e.target.value)}
                 minLength={10}
+                maxLength={200}
                 required
+                disabled={busy}
                 autoComplete="new-password"
               />
             </label>
-            <p className="form-hint">{t("At least 10 characters.")}</p>
-            {error && <div className="form-error">{error}</div>}
-            <button className="button primary" disabled={busy || !token}>
+            <p className="form-hint">
+              {t("The password must contain between 10 and 200 characters.")}
+            </p>
+            {error && (
+              <div className="form-error" role="alert">
+                {t(error)}
+              </div>
+            )}
+            <button
+              type="submit"
+              className="button primary"
+              style={{ minHeight: 44 }}
+              disabled={busy}
+              aria-busy={busy}
+            >
               {busy && <LoaderCircle size={16} className="spin" />}
               {t("Save the new password")}
             </button>

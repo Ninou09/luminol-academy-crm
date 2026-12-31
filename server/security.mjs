@@ -73,6 +73,27 @@ export const mailConfigured = () => !!process.env.RESEND_API_KEY;
 
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 
+/** Password recovery never derives a credential-bearing URL from a request. */
+function recoveryOrigin() {
+  const configured = process.env.PUBLIC_URL;
+  if (!configured) return null;
+  try {
+    const url = new URL(configured);
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      url.pathname !== "/" ||
+      url.search ||
+      url.hash
+    )
+      return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 /** Public routes: forgot password + reset password. */
 export function installPasswordRecovery(app, { isHosted }) {
   app.post("/api/password/forgot", async (req, res, next) => {
@@ -84,8 +105,20 @@ export function installPasswordRecovery(app, { isHosted }) {
       const answer = {
         ok: true,
         message:
-          "If this e-mail belongs to an account, a link to choose a new password has been sent.",
+          "If an account exists and recovery is available, a password reset link will be sent.",
       };
+      const origin = recoveryOrigin();
+      // Never create a live credential when delivery is unavailable. The raw
+      // test mailbox is strictly limited to isolated, explicit dry-run tests.
+      const dryRun =
+        !isHosted &&
+        process.env.NODE_ENV === "test" &&
+        process.env.MAIL_DRY_RUN === "1";
+      if (
+        !origin ||
+        (!dryRun && (!mailConfigured() || process.env.MAIL_DRY_RUN === "1"))
+      )
+        return res.json(answer);
       const user = email
         ? one("SELECT * FROM users WHERE email=? AND active=1", email)
         : null;
@@ -104,13 +137,22 @@ export function installPasswordRecovery(app, { isHosted }) {
         expires: Date.now() + 30 * 60000,
         used: 0,
       });
-      const origin = `${isHosted ? "https" : "http"}://${req.headers.host}`;
       const academy = one("SELECT academy FROM settings WHERE id=1").academy;
-      await sendMail(
-        user.email,
-        `${academy} — nouveau mot de passe / new password`,
-        `Bonjour ${user.name},\n\nPour choisir un nouveau mot de passe, ouvrez ce lien (valable 30 minutes) :\n${origin}/reset?token=${token}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez ce message.\n\n— ${academy}`,
-      );
+      try {
+        const sent = await sendMail(
+          user.email,
+          `${academy} — nouveau mot de passe / new password`,
+          `Bonjour ${user.name},\n\nPour choisir un nouveau mot de passe, ouvrez ce lien (valable 30 minutes) :\n${origin}/reset?token=${token}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez ce message.\n\n— ${academy}`,
+        );
+        if (!sent && !dryRun) throw new Error("Recovery delivery unavailable");
+      } catch {
+        // Keep the generic response identical for known and unknown accounts,
+        // but revoke this undelivered token. Preserve the rate-limit record.
+        run(
+          "UPDATE password_resets SET used=1 WHERE token_hash=?",
+          hash(token),
+        );
+      }
       res.json(answer);
     } catch (e) {
       next(e);

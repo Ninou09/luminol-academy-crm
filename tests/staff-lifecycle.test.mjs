@@ -32,6 +32,7 @@ test(
         ADMIN_PASSWORD: password,
         PORT: "0",
         MAIL_DRY_RUN: "1",
+        PUBLIC_URL: "https://crm.synthetic.example.test",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
