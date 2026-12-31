@@ -283,11 +283,13 @@ export function DataTable({
   columns,
   onRow,
   pageSize = 10,
+  resetKey,
 }: {
   rows: Row[];
   columns: Column[];
   onRow?: (r: Row) => void;
   pageSize?: number;
+  resetKey?: string;
 }) {
   const { t } = useApp();
   const [sort, setSort] = useState("");
@@ -295,7 +297,7 @@ export function DataTable({
   const [page, setPage] = useState(0);
   useEffect(() => {
     setPage(0);
-  }, [rows.length]);
+  }, [rows.length, pageSize, resetKey]);
   const col = columns.find((c) => c.key === sort);
   const sorted = sort
     ? [...rows].sort((a, b) => {
@@ -332,6 +334,7 @@ export function DataTable({
                   {c.label ? (
                     <button
                       onClick={() => {
+                        setPage(0);
                         if (sort === c.key) setAsc(!asc);
                         else {
                           setSort(c.key);

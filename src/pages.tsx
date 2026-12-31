@@ -1154,6 +1154,14 @@ export function Admissions() {
       ) : (
         <div className="panel">
           <DataTable
+            resetKey={JSON.stringify([
+              query,
+              service,
+              stage,
+              owner,
+              source,
+              since,
+            ])}
             rows={rows}
             columns={[
               ...(data.permissions.editAdmissions
@@ -1415,6 +1423,7 @@ export function Students() {
           )}
         </div>
         <DataTable
+          resetKey={JSON.stringify([query, tab, group, filter, pageFilter])}
           rows={rows}
           onRow={(c) => profile(c.id)}
           columns={[
@@ -2004,6 +2013,7 @@ export function Payments() {
           </div>
           {tab === "All charges" ? (
             <DataTable
+              resetKey={JSON.stringify([query, filter, tab, pageFilter])}
               rows={rows}
               columns={[
                 {
@@ -2134,6 +2144,7 @@ export function Payments() {
             />
           ) : (
             <DataTable
+              resetKey={JSON.stringify([query, tab, pageFilter])}
               rows={data.payments
                 .filter(
                   (p) =>
