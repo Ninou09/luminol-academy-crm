@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { cleanupPreviewWorkspace } from "./preview-cleanup.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -631,14 +632,5 @@ try {
     }
   }
 } finally {
-  if (socket) socket.close();
-  for (const child of children.reverse()) {
-    if (child.exitCode === null && !child.failure) {
-      const exited = new Promise((resolve) => child.once("exit", resolve));
-      child.kill("SIGTERM");
-      await Promise.race([exited, sleep(3000)]);
-      if (child.exitCode === null) child.kill("SIGKILL");
-    }
-  }
-  await rm(temp, { recursive: true, force: true });
+  await cleanupPreviewWorkspace(temp, children, socket);
 }
