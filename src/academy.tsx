@@ -1,3 +1,4 @@
+import { downloadCsv } from "./csv-download";
 import { useMemo, useState } from "react";
 import {
   Check,
@@ -44,29 +45,8 @@ export function QR({ text, size = 180 }: { text: string; size?: number }) {
     />
   );
 }
-const csv = (rows: (string | number)[][], name: string) => {
-  const body =
-    "﻿" +
-    rows
-      .map((r) =>
-        r
-          .map(
-            (x) =>
-              `"${String(x ?? "")
-                .replace(/^[=+@-]/, "'$&")
-                .replaceAll('"', '""')}"`,
-          )
-          .join(";"),
-      )
-      .join("\r\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(
-    new Blob([body], { type: "text/csv;charset=utf-8" }),
-  );
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-};
+const csv = (rows: (string | number)[][], name: string) =>
+  downloadCsv(rows, name, ";");
 
 // ---------------------------------------------------------------------------
 // 5. Attendance on the phone
