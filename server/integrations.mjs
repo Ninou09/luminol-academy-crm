@@ -527,15 +527,17 @@ export function installPublicIntegrations(app, { isHosted }) {
 
   app.get("/api/public/feedback/:token", (req, res, next) => {
     try {
+      res.set("Cache-Control", "no-store");
       const f = one(
         "SELECT * FROM feedback WHERE token_hash=?",
         tokenHash(req.params.token),
       );
       if (!f) fail("This survey link is not valid.", 404);
+      if (f.answered_at) return res.json({ answered: true });
       res.json({
         academy: academy(),
         about: f.about,
-        answered: !!f.answered_at,
+        answered: false,
       });
     } catch (e) {
       next(e);
@@ -543,34 +545,44 @@ export function installPublicIntegrations(app, { isHosted }) {
   });
   app.post("/api/public/feedback/:token", (req, res, next) => {
     try {
-      const f = one(
-        "SELECT * FROM feedback WHERE token_hash=?",
-        tokenHash(req.params.token),
-      );
-      if (!f) fail("This survey link is not valid.", 404);
-      if (f.answered_at)
-        fail("Thank you, your answer was already recorded.", 409);
-      const rating = Number(req.body?.rating);
-      if (!Number.isInteger(rating) || rating < 1 || rating > 5)
+      res.set("Cache-Control", "no-store");
+      const rating = req.body?.rating;
+      const comment = req.body?.comment;
+      if (
+        typeof rating !== "number" ||
+        !Number.isInteger(rating) ||
+        rating < 1 ||
+        rating > 5
+      )
         fail("Choose from 1 to 5 stars.");
-      run(
-        "UPDATE feedback SET rating=?, comment=?, answered_at=? WHERE id=?",
-        rating,
-        String(req.body?.comment || "")
-          .trim()
-          .slice(0, 2000),
-        now(),
-        f.id,
-      );
-      const owner = one(
-        "SELECT id FROM users WHERE role='admin' AND active=1 ORDER BY id LIMIT 1",
-      );
-      audit(
-        owner.id,
-        f.contact_id,
-        `Feedback received: ${rating}/5 (${f.about}).`,
-        "feedback",
-      );
+      if (comment != null && typeof comment !== "string")
+        fail("The comment must be text.");
+      transaction(() => {
+        const f = one(
+          "SELECT * FROM feedback WHERE token_hash=?",
+          tokenHash(req.params.token),
+        );
+        if (!f) fail("This survey link is not valid.", 404);
+        if (f.answered_at)
+          fail("Thank you, your answer was already recorded.", 409);
+        const owner = one(
+          "SELECT id FROM users WHERE role='admin' AND active=1 ORDER BY id LIMIT 1",
+        );
+        if (!owner) fail("This survey is unavailable.", 503);
+        run(
+          "UPDATE feedback SET rating=?, comment=?, answered_at=? WHERE id=?",
+          rating,
+          (comment || "").trim().slice(0, 2000),
+          now(),
+          f.id,
+        );
+        audit(
+          owner.id,
+          f.contact_id,
+          `Feedback received: ${rating}/5 (${f.about}).`,
+          "feedback",
+        );
+      });
       res.json({ ok: true });
     } catch (e) {
       next(e);

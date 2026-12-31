@@ -991,6 +991,12 @@ Object.assign(arabic, {
   "Pay by card (CIB / Edahabia)": "الدفع بالبطاقة (CIB / الذهبية)",
   "How was it?": "كيف كانت تجربتك؟",
   Send: "إرسال",
+  "This survey is unavailable. Contact the academy.":
+    "هذا الاستبيان غير متاح. تواصل مع الأكاديمية.",
+  "We could not confirm your feedback. Refresh the page to check its status before trying again, or contact the academy.":
+    "لم نتمكن من تأكيد رأيك. حدّث الصفحة للتحقق من حالته قبل إعادة المحاولة، أو تواصل مع الأكاديمية.",
+  "Feedback has already been recorded.":
+    "تم تسجيل رأي بالفعل.",
   "Thank you for your feedback!": "شكرا على رأيك!",
   "Payment received, thank you!": "تم استلام الدفع، شكرا!",
   "The payment did not go through": "لم تتم عملية الدفع",

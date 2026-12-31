@@ -1381,6 +1381,12 @@ Object.assign(french, {
   Rating: "Note",
   "A comment? (optional)": "Un commentaire ? (facultatif)",
   Send: "Envoyer",
+  "This survey is unavailable. Contact the academy.":
+    "Ce questionnaire est indisponible. Contactez l’académie.",
+  "We could not confirm your feedback. Refresh the page to check its status before trying again, or contact the academy.":
+    "Nous n’avons pas pu confirmer votre avis. Actualisez la page pour vérifier son statut avant de réessayer, ou contactez l’académie.",
+  "Feedback has already been recorded.":
+    "Un avis a déjà été enregistré.",
   "Thank you for your feedback!": "Merci pour votre avis !",
   "Thank you, your answer was already recorded.":
     "Merci, votre réponse a déjà été enregistrée.",

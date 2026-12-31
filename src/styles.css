@@ -6408,10 +6408,13 @@ html[data-theme="dark"] video {
 .star-picker {
   display: flex;
   justify-content: center;
-  gap: 6px;
+  gap: clamp(2px, 1vw, 6px);
+  flex-wrap: wrap;
   margin: 18px 0;
 }
 .star-picker button {
+  min-width: 44px;
+  min-height: 44px;
   font-size: 40px;
   color: #d5d9d6;
   line-height: 1;
