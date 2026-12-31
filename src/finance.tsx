@@ -1,3 +1,4 @@
+import { downloadCsv } from "./csv-download";
 // Financial analytics: every movement of money in one place.
 // Money in  = client payments (minus refunds) + other income typed by hand.
 // Money out = expenses typed by hand (salaries, rent, materials, advertising…).
@@ -248,30 +249,16 @@ export function FinanceDashboard() {
       "Method",
       "Amount",
     ];
-    const lines = rows.map((m) =>
-      [
-        m.day,
-        m.direction === "in" ? t("Money in") : t("Money out"),
-        m.category,
-        m.party,
-        m.label,
-        m.method,
-        ((m.direction === "in" ? 1 : -1) * m.amount) / 100,
-      ]
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-        .join(","),
-    );
-    const blob = new Blob(
-      ["﻿" + [head.map(t).join(","), ...lines].join("\n")],
-      {
-        type: "text/csv;charset=utf-8",
-      },
-    );
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `finances-${prefix}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    const lines = rows.map((m) => [
+      m.day,
+      m.direction === "in" ? t("Money in") : t("Money out"),
+      m.category,
+      m.party,
+      m.label,
+      m.method,
+      ((m.direction === "in" ? 1 : -1) * m.amount) / 100,
+    ]);
+    downloadCsv([head.map(t), ...lines], `finances-${prefix}.csv`);
   }
 
   const delta = result - lastResult;

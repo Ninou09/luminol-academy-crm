@@ -1,3 +1,4 @@
+import { downloadCsv } from "./csv-download";
 import { useMemo, useState } from "react";
 import {
   ArrowUp,
@@ -564,23 +565,8 @@ export function ReportBuilder() {
       t(dims.find((d) => d[0] === dim)![1]),
       t(metrics.find((m) => m[0] === metric)![1]),
     ];
-    const body = rows.map(([k, v]) => [
-      label(k),
-      isMoney ? (v / 100).toFixed(2) : String(v),
-    ]);
-    const csv =
-      "﻿" +
-      [head, ...body]
-        .map((r) =>
-          r.map((c) => `"${String(c).replaceAll('"', '""')}"`).join(";"),
-        )
-        .join("\r\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(
-      new Blob([csv], { type: "text/csv;charset=utf-8" }),
-    );
-    a.download = `rapport-${metric}-${dim}.csv`;
-    a.click();
+    const body = rows.map(([k, v]) => [label(k), isMoney ? v / 100 : v]);
+    downloadCsv([head, ...body], `rapport-${metric}-${dim}.csv`, ";");
   }
   return (
     <Panel

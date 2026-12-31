@@ -1,3 +1,4 @@
+import { downloadCsv } from "./csv-download";
 // Home screens for the four sign-ins and the tools they share:
 // Secretary "Today", Teacher "My week", the analytics Dashboard
 // (director and administrator), the appointment waiting list, monthly goals,
@@ -1832,18 +1833,7 @@ export function Dashboard() {
         a.spend / 100,
       ]),
     ];
-    const csv = lines
-      .map((l) =>
-        l.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","),
-      )
-      .join("\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(
-      new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }),
-    );
-    a.download = `tableau-de-bord-${from}-${to}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    downloadCsv(lines, `tableau-de-bord-${from}-${to}.csv`);
   }
   return (
     <div className="dashboard">

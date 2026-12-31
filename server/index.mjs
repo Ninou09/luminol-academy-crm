@@ -1,3 +1,4 @@
+import { serializeCsv } from "../shared/safe-csv.mjs";
 import express from "express";
 import {
   canAccessAppointment,
@@ -845,25 +846,13 @@ app.get("/api/export/:kind", (req, res, next) => {
       must(canAdmissions(req.user), "Admissions exports are restricted.", 403);
     const rows = s[req.params.kind];
     const keys = Object.keys(rows[0] || {});
-    const quote = (x) =>
-      '"' +
-      String(x ?? "")
-        .replace(/^[=+@-]/, "'$&")
-        .replaceAll('"', '""') +
-      '"';
     res.setHeader(
       "Content-Disposition",
       `attachment; filename="luminol-${req.params.kind}.csv"`,
     );
     res
       .type("text/csv")
-      .send(
-        "\uFEFF" +
-          [
-            keys.map(quote).join(","),
-            ...rows.map((r) => keys.map((k) => quote(r[k])).join(",")),
-          ].join("\r\n"),
-      );
+      .send(serializeCsv([keys, ...rows.map((r) => keys.map((k) => r[k]))]));
   } catch (e) {
     next(e);
   }
