@@ -1051,6 +1051,8 @@ Object.assign(french, {
   "The code is not correct.": "Le code n’est pas correct.",
   "If this e-mail belongs to an account, a link to choose a new password has been sent.":
     "Si cet e-mail correspond à un compte, un lien pour choisir un nouveau mot de passe a été envoyé.",
+  "If an account exists and recovery is available, a password reset link will be sent.":
+    "Si un compte existe et que la récupération est disponible, un lien de réinitialisation sera envoyé.",
   "This link has expired. Ask for a new one.":
     "Ce lien a expiré. Demandez-en un nouveau.",
   "The password needs at least 10 characters.":
@@ -1061,6 +1063,10 @@ Object.assign(french, {
   "At least 10 characters.": "Au moins 10 caractères.",
   "Save the new password": "Enregistrer le nouveau mot de passe",
   "The two passwords are different.": "Les deux mots de passe sont différents.",
+  "We could not confirm the password change. Try signing in with your new password. If that fails, request a new link.":
+    "Nous n’avons pas pu confirmer le changement de mot de passe. Essayez de vous connecter avec votre nouveau mot de passe. Si cela échoue, demandez un nouveau lien.",
+  "The password must contain between 10 and 200 characters.":
+    "Le mot de passe doit comporter entre 10 et 200 caractères.",
   "Password changed": "Mot de passe modifié",
   "You can now sign in with your new password.":
     "Vous pouvez maintenant vous connecter avec votre nouveau mot de passe.",

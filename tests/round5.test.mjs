@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
+import { request as httpRequest } from "node:http";
 
 process.env.CRM_DB = ":memory:";
 const { totp } = await import("../server/security.mjs");
@@ -45,6 +46,8 @@ before(async () => {
       ADMIN_PASSWORD: "RealAdminPassword!2026",
       SEED_SAMPLE_DATA: "1",
       MAIL_DRY_RUN: "1",
+      NODE_ENV: "test",
+      PUBLIC_URL: "https://crm.synthetic.example.test",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -71,16 +74,50 @@ test("forgotten password: same answer for unknown e-mails, one-time link works",
     "POST",
     "",
   );
-  const known = await request(
-    "/password/forgot",
-    { email: "amel@luminol.demo" },
-    "POST",
-    "",
-  );
+  // Raw loopback request ensures the synthetic authority headers reach Express.
+  const body = JSON.stringify({ email: "amel@luminol.demo" });
+  const known = await new Promise((resolve, reject) => {
+    const req = httpRequest(
+      base + "/api/password/forgot",
+      {
+        method: "POST",
+        headers: {
+          Host: "localhost:12345",
+          "X-Forwarded-Host": "untrusted.synthetic.example.test",
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(body),
+        },
+      },
+      (res) => {
+        let result = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => (result += chunk));
+        res.on("end", () => {
+          try {
+            resolve({ status: res.statusCode, json: JSON.parse(result) });
+          } catch (e) {
+            reject(e);
+          }
+        });
+      },
+    );
+    req.on("error", reject);
+    req.end(body);
+  });
+  assert.equal(known.status, 200);
   assert.equal(unknown.json.message, known.json.message);
   const mail = lastMail();
   assert.equal(mail.to, "amel@luminol.demo");
-  const token = mail.text.match(/token=([a-f0-9]+)/)[1];
+  const url = new URL(
+    mail.text.match(/https?:\/\/[^\s]+\/reset\?token=[a-f0-9]+/)[0],
+  );
+  assert.equal(
+    url.origin,
+    "https://crm.synthetic.example.test",
+    "Recovery link must use the configured origin",
+  );
+  const token = url.searchParams.get("token");
+
   assert.equal(
     (await request("/password/reset", { token, password: "short" }, "POST", ""))
       .status,

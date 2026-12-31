@@ -880,9 +880,17 @@ Object.assign(arabic, {
     "أدخل بريدك الإلكتروني. سنرسل لك رابطًا لاختيار كلمة مرور جديدة.",
   "6-digit code from your authenticator app":
     "الرمز المكون من 6 أرقام من تطبيق المصادقة",
+  "If an account exists and recovery is available, a password reset link will be sent.":
+    "إذا كان هناك حساب وكانت الاستعادة متاحة، فسيتم إرسال رابط لإعادة تعيين كلمة المرور.",
   "Choose a new password": "اختر كلمة مرور جديدة",
   "Repeat the new password": "أعد كتابة كلمة المرور الجديدة",
   "Save the new password": "حفظ كلمة المرور الجديدة",
+  "We could not confirm the password change. Try signing in with your new password. If that fails, request a new link.":
+    "لم نتمكن من تأكيد تغيير كلمة المرور. حاول تسجيل الدخول بكلمة المرور الجديدة. إذا لم ينجح ذلك، اطلب رابطًا جديدًا.",
+  "The password must contain between 10 and 200 characters.":
+    "يجب أن تتكون كلمة المرور من 10 إلى 200 حرفًا.",
+  "This link has expired. Ask for a new one.":
+    "انتهت صلاحية هذا الرابط. اطلب رابطًا جديدًا.",
   "Password changed": "تم تغيير كلمة المرور",
   "Valid certificate": "شهادة صحيحة",
   "Certificate not found": "الشهادة غير موجودة",
