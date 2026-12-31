@@ -145,8 +145,22 @@ export function IntakeLinkDialog({
   const [error, setError] = useState("");
   useEffect(() => {
     api(`/contacts/${contact.id}/intake-link`, {})
-      .then((r) => setUrl(`${window.location.origin}/intake/${r.token}`))
-      .catch((e) => setError(e.message));
+      .then((r) => {
+        if (
+          typeof r?.token !== "string" ||
+          !/^[A-Za-z0-9_-]{24}$/.test(r.token)
+        )
+          throw new Error("Could not confirm the questionnaire link.");
+        setUrl(`${window.location.origin}/intake/${r.token}`);
+      })
+      .catch((e) =>
+        setError(
+          e.message ===
+            "Schedule a future consultation with an active assigned specialist first."
+            ? e.message
+            : "Could not confirm the questionnaire link.",
+        ),
+      );
   }, []);
   const message = `${t("Hello")} ${contact.name.split(" ")[0]}, ${t(
     "before your consultation, please answer a few questions here:",
@@ -159,10 +173,14 @@ export function IntakeLinkDialog({
       <div className="form-body">
         <p>
           {t(
-            "The client answers on their phone. The answers go to the specialist of their next appointment, in the private file.",
+            "This link is tied to the assigned specialist of the next consultation. A cancellation or reassignment requires a new link. Authorized academy administrators can also access the answers.",
           )}
         </p>
-        {error && <p className="form-error">{error}</p>}
+        {error && (
+          <p className="form-error" role="alert">
+            {t(error)}
+          </p>
+        )}
         {url && (
           <div className="share-link">
             <code>{url}</code>

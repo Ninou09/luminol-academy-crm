@@ -15,6 +15,10 @@ import {
   prepareContactMerge,
 } from "./portal-registration-registry.mjs";
 import { createHash, randomBytes } from "node:crypto";
+import {
+  upcomingIntakeAssignment,
+  INTAKE_NO_ASSIGNMENT,
+} from "./intake-assignment.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -2213,6 +2217,9 @@ function found(table, id, label) {
 }
 /** Remove a client and everything recorded about them (kept in the trash). */
 function deleteContactRecords(contactId) {
+  // Bearer links are not recoverable client records. Do not retain them in
+  // trash, where restoring a contact might otherwise reactivate a token.
+  run("DELETE FROM intake_links WHERE contact_id=?", contactId);
   drop("DELETE FROM reminders WHERE contact_id=?", contactId);
   drop(
     "DELETE FROM session_notes WHERE appointment_id IN (SELECT id FROM appointments WHERE contact_id=?)",
@@ -3082,6 +3089,7 @@ function cleanStart(me) {
     "campaign_recipients",
     "campaigns",
     "session_notes",
+    "intake_links",
     "intake_forms",
     "placement_results",
     "grades",
@@ -4489,9 +4497,14 @@ write("/api/contacts/:id/signature", deskRoles, (req) => {
 });
 write("/api/contacts/:id/intake-link", deskRoles, (req) => {
   const c = contactAccess(req.user, req.params.id);
+  const assignment = upcomingIntakeAssignment(c.id, now());
+  must(assignment, INTAKE_NO_ASSIGNMENT, 409);
   const token = randomBytes(18).toString("base64url");
   insert("intake_links", {
     contact_id: c.id,
+    original_contact_id: c.id,
+    appointment_id: assignment.id,
+    staff_id: assignment.staff_id,
     token_hash: createHash("sha256").update(token).digest("hex"),
     created_at: now(),
   });

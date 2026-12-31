@@ -117,6 +117,18 @@ test("a consent signed on the tablet is stored with the client", async () => {
 test("the client fills in the questionnaire by link; the specialist gets it", async () => {
   const s = await state();
   const c = s.contacts[1];
+  const specialist = s.users.find((u) => u.role === "instructor" && u.active);
+  assert.ok(specialist);
+  const appointment = await request("/appointments", {
+    title: "Synthetic consultation",
+    kind: "Psychology consultation",
+    contact_id: c.id,
+    staff_id: specialist.id,
+    starts_at: inDays(10),
+    ends_at: inDays(10, 11),
+    status: "Scheduled",
+  });
+  assert.equal(appointment.status, 200);
   const r = await request(`/contacts/${c.id}/intake-link`, {});
   assert.equal(r.status, 200);
   const url = base + "/api/public/intake/" + r.json.token;
@@ -138,7 +150,10 @@ test("the client fills in the questionnaire by link; the specialist gets it", as
   const after = await state();
   assert.ok(
     after.intake.some(
-      (x) => x.contact_id === c.id && /Stress/.test(JSON.stringify(x.answers)),
+      (x) =>
+        x.contact_id === c.id &&
+        x.user_id === specialist.id &&
+        /Stress/.test(JSON.stringify(x.answers)),
     ),
   );
   assert.ok(

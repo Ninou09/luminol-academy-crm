@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BadgeCheck,
   CheckCircle2,
@@ -511,47 +511,100 @@ export function FeedbackPage() {
 export function IntakePage() {
   const { lang, setLang, t } = useLang();
   const token = window.location.pathname.split("/").pop() || "";
-  const [info, setInfo] = useState<any>(null);
+  const [info, setInfo] = useState<{
+    name: string;
+    questions: string[];
+  } | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [done, setDone] = useState(false);
+  const [alreadyRecorded, setAlreadyRecorded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [uncertain, setUncertain] = useState(false);
+  const inFlight = useRef(false);
+  const endpoint = `/public/intake/${encodeURIComponent(token)}`;
+  const unavailable =
+    "This questionnaire link is no longer available. Ask the academy for a new one.";
+  const unconfirmed =
+    "We could not confirm submission. Do not send your private answers again. Contact the academy.";
   useEffect(() => {
-    api(`/public/intake/${encodeURIComponent(token)}`)
-      .then(setInfo)
-      .catch((e) => setError(t(e.message)));
-  }, []);
+    let active = true;
+    api(endpoint)
+      .then((r) => {
+        if (!active) return;
+        if (r?.answered === true) {
+          setAlreadyRecorded(true);
+          return;
+        }
+        if (
+          r?.answered !== false ||
+          typeof r.name !== "string" ||
+          !Array.isArray(r.questions) ||
+          !r.questions.length ||
+          !r.questions.every((q: unknown) => typeof q === "string")
+        ) {
+          setError(unavailable);
+          return;
+        }
+        setInfo({ name: r.name, questions: r.questions });
+      })
+      .catch(() => {
+        if (active) setError(unavailable);
+      });
+    return () => {
+      active = false;
+    };
+  }, [endpoint, unavailable]);
   async function send() {
+    if (inFlight.current || uncertain || done) return;
+    inFlight.current = true;
     setBusy(true);
     setError("");
     try {
-      await api(`/public/intake/${encodeURIComponent(token)}`, { answers });
+      const receipt = await api(endpoint, { answers }, "POST", undefined, 0);
+      if (receipt?.ok !== true) throw new Error("Unconfirmed receipt");
+      setAnswers({});
       setDone(true);
-    } catch (e: any) {
-      setError(t(e.message));
+    } catch {
+      // The response might have been lost after saving. No blind resend of
+      // private answers, no raw gateway diagnostics, no browser storage.
+      setAnswers({});
+      setUncertain(true);
+      setError(unconfirmed);
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
   return (
     <Shell lang={lang} setLang={setLang}>
       <div className="booking-card">
-        {done || info?.answered ? (
-          <div className="center">
+        {done || alreadyRecorded ? (
+          <div className="center" role="status">
             <CheckCircle2 size={44} className="ok" />
-            <h1>{t("Thank you, your answers were sent.")}</h1>
+            <h1>
+              {t(
+                done
+                  ? "Thank you, your answers were sent."
+                  : "Answers have already been recorded.",
+              )}
+            </h1>
             <p>
-              {t("Your specialist will read them before the consultation.")}
+              {t(
+                done
+                  ? "Your assigned specialist and authorized academy administrators can access your answers."
+                  : "If you are unsure, contact the academy.",
+              )}
             </p>
           </div>
-        ) : info ? (
+        ) : info && !uncertain ? (
           <>
             <h1>
               {t("Hello")} {info.name}
             </h1>
             <p className="muted">
               {t(
-                "Before your consultation, these questions help your specialist prepare. Your answers are confidential and only your specialist reads them.",
+                "Before your consultation, these questions help your specialist prepare. Your assigned specialist and authorized academy administrators can access your answers.",
               )}
             </p>
             {info.questions.map((q: string) => (
@@ -565,19 +618,26 @@ export function IntakePage() {
                     setAnswers({ ...answers, [q]: e.target.value })
                   }
                   maxLength={4000}
+                  disabled={busy}
                 />
               </label>
             ))}
             <button
               className="button primary"
+              style={{ minHeight: 44 }}
               disabled={busy || !Object.values(answers).some((v) => v.trim())}
+              aria-busy={busy}
               onClick={send}
             >
               {t("Send my answers")}
             </button>
           </>
         ) : null}
-        {error && <div className="form-error">{error}</div>}
+        {error && (
+          <div className="form-error" role="alert">
+            {t(error)}
+          </div>
+        )}
       </div>
     </Shell>
   );

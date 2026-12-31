@@ -15,6 +15,7 @@ import {
   chargeRows,
 } from "./db.mjs";
 import { sendMail, mailConfigured } from "./security.mjs";
+import { requireIntakeAssignment } from "./intake-assignment.mjs";
 import {
   logIncoming,
   billSubscriptions,
@@ -849,6 +850,7 @@ export function installIntakeLinks(app) {
       tokenHash(String(token || "")),
     );
     if (!l) fail("This link is not valid. Ask the academy for a new one.", 404);
+    requireIntakeAssignment(l, now());
     return l;
   };
   const questions = () => {
@@ -862,7 +864,9 @@ export function installIntakeLinks(app) {
   };
   app.get("/api/public/intake/:token", (req, res, next) => {
     try {
+      res.set("Cache-Control", "no-store");
       const l = find(req.params.token);
+      if (l.answered_at) return res.json({ answered: true });
       const c = one("SELECT name FROM contacts WHERE id=?", l.contact_id);
       res.json({
         academy: academy(),
@@ -876,27 +880,22 @@ export function installIntakeLinks(app) {
   });
   app.post("/api/public/intake/:token", (req, res, next) => {
     try {
-      const l = find(req.params.token);
-      if (l.answered_at)
-        fail("Thank you, your answers were already sent.", 409);
+      res.set("Cache-Control", "no-store");
       const given = req.body?.answers;
       if (!given || typeof given !== "object" || Array.isArray(given))
         fail("Answer at least one question.");
-      const answers = {};
-      for (const q of questions())
-        answers[q] = String(given[q] ?? "")
-          .trim()
-          .slice(0, 4000);
-      if (!Object.values(answers).some(Boolean))
-        fail("Answer at least one question.");
-      // The answers go to the specialist of the next appointment.
-      const next = one(
-        "SELECT staff_id FROM appointments WHERE contact_id=? AND staff_id IS NOT NULL AND status IN ('Scheduled','Pending') AND starts_at>? ORDER BY starts_at LIMIT 1",
-        l.contact_id,
-        new Date().toISOString(),
-      );
-      const owner = next?.staff_id || firstAdmin();
       transaction(() => {
+        const l = find(req.params.token);
+        if (l.answered_at)
+          fail("Thank you, your answers were already sent.", 409);
+        const answers = Object.create(null);
+        for (const q of questions())
+          answers[q] = String(given[q] ?? "")
+            .trim()
+            .slice(0, 4000);
+        if (!Object.values(answers).some(Boolean))
+          fail("Answer at least one question.");
+        const owner = l.staff_id;
         const existing = one(
           "SELECT id FROM intake_forms WHERE contact_id=? AND user_id=?",
           l.contact_id,
