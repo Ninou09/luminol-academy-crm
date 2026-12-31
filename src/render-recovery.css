@@ -1,0 +1,80 @@
+/* Only the recovery surface overrides legacy whole-page theme inversion. */
+html[data-theme="dark"]:has(.crm-render-recovery) {
+  filter: none;
+  background: #14272c;
+}
+
+.crm-render-recovery {
+  --recovery-bg: #f6f7f5;
+  --recovery-surface: #fff;
+  --recovery-text: #203337;
+  --recovery-muted: #526565;
+  --recovery-line: #d8e2de;
+  --recovery-action: #166c61;
+  --recovery-action-text: #fff;
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  place-items: center;
+  padding: clamp(16px, 4vw, 40px);
+  color: var(--recovery-text);
+  background: var(--recovery-bg);
+}
+
+.crm-render-recovery[data-theme="dark"] {
+  --recovery-bg: #14272c;
+  --recovery-surface: #20383d;
+  --recovery-text: #eef7f5;
+  --recovery-muted: #c4d5d3;
+  --recovery-line: #456267;
+  --recovery-action: #a4e1d3;
+  --recovery-action-text: #143638;
+}
+
+.crm-render-recovery section {
+  width: min(100%, 520px);
+  padding: clamp(20px, 5vw, 36px);
+  border: 1px solid var(--recovery-line);
+  border-radius: 18px;
+  background: var(--recovery-surface);
+  text-align: start;
+  box-shadow: 0 6px 24px #172f3214;
+}
+
+.crm-render-recovery .crm-recovery-brand {
+  color: var(--recovery-action);
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.crm-render-recovery h1 {
+  font-size: clamp(24px, 4vw, 32px);
+  line-height: 1.3;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+.crm-render-recovery p[role="alert"] {
+  margin-block: 14px 22px;
+  color: var(--recovery-muted);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.crm-render-recovery button {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: var(--recovery-action);
+  color: var(--recovery-action-text);
+  font-weight: 650;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.crm-render-recovery button:focus-visible {
+  outline: 3px solid var(--recovery-action);
+  outline-offset: 3px;
+}
