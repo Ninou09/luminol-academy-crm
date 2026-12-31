@@ -2627,6 +2627,24 @@ Object.assign(french, {
   "Specialists and welcome": "Spécialistes et accueil",
   "Rooms and place": "Salles et lieu",
   "Progress and results": "Progrès et résultats",
+  "Ask your question or request a callback from the academy.":
+    "Posez votre question ou demandez à l’académie de vous rappeler.",
+  "Do not share medical or other private information. Only the name and phone number you approve are saved for a callback.":
+    "Ne partagez pas d’informations médicales ou privées. Seuls le nom et le numéro que vous autorisez sont enregistrés pour le rappel.",
+  "We could not confirm a reply. Your message is still available to try again.":
+    "Nous n’avons pas pu confirmer une réponse. Votre message est toujours disponible pour réessayer.",
+  "We could not confirm your callback request. You can retry the same request or contact the academy.":
+    "Nous n’avons pas pu confirmer votre demande de rappel. Vous pouvez réessayer la même demande ou contacter l’académie.",
+  "Check your name, phone number and consent before trying again.":
+    "Vérifiez votre nom, votre numéro et votre consentement avant de réessayer.",
+  "This conversation is no longer available for a callback. Contact the academy or start a new conversation.":
+    "Cette conversation n’est plus disponible pour un rappel. Contactez l’académie ou démarrez une nouvelle conversation.",
+  "Leave your name and number to request a callback:":
+    "Indiquez votre nom et votre numéro pour demander un rappel :",
+  "I agree to be contacted about this request. My chat messages are not saved for the callback.":
+    "J’accepte d’être contacté au sujet de cette demande. Mes messages de chat ne sont pas enregistrés pour le rappel.",
+  "Retry callback request":
+    "Réessayer la demande de rappel",
   "Ask your question: we answer right away, or a person calls you back.":
     "Posez votre question : nous répondons tout de suite, ou une personne vous rappelle.",
   "Leave your name and number, we call you back:":

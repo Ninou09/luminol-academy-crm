@@ -215,37 +215,133 @@ test("client bot: FAQ, booking, complaint and crisis", async () => {
   assert.equal(thread.messages[0].intent, "info");
 });
 
-test("website chat: answers, then creates the client and the request", async () => {
-  const send = (b) =>
-    fetch(base + "/api/public/bot", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(b),
-    }).then((r) => r.json());
+test("website chat: answers, then captures a reply-only callback for staff review", async () => {
+  const send = (body) => request("/public/bot", body, "POST", "");
   const r1 = await send({
     message: "Je voudrais un rendez-vous avec la psychologue",
   });
-  assert.equal(r1.intent, "booking");
-  assert.equal(r1.ask_contact, true);
+  assert.equal(r1.json.intent, "booking");
+  assert.equal(r1.json.ask_contact, true);
   const r2 = await send({
-    token: r1.token,
-    name: "Visiteur Chat",
+    token: r1.json.token,
+    name: "Synthetic chat visitor",
     phone: "0555 66 77 88",
-    transcript: [
-      { from: "client", text: "Je voudrais un rendez-vous" },
-      { from: "bot", text: r1.reply },
-    ],
+    consent: true,
   });
-  assert.equal(r2.done, true);
+  assert.equal(r2.status, 200);
+  assert.equal(r2.json.done, true);
+  assert.ok(Number.isInteger(r2.json.intake_id) && r2.json.intake_id > 0);
+  assert.ok(Number.isInteger(r2.json.task_id) && r2.json.task_id > 0);
   const s = await state();
-  const c = s.contacts.find((x) => x.name === "Visiteur Chat");
-  assert.ok(c);
+  const incoming = s.incoming.find((x) => x.id === r2.json.intake_id);
+  assert.equal(incoming.name, "Synthetic chat visitor");
+  assert.equal(incoming.contract_version, 2);
+  assert.equal(incoming.consent_scope, "ENQUIRY_REPLY_ONLY");
+  assert.equal(incoming.preferred_contact, "PHONE");
+  assert.equal(incoming.status, "Pending");
   assert.ok(
-    s.opportunities.some(
-      (o) => o.contact_id === c.id && o.source === "Chat du site",
-    ),
+    s.tasks.some((t) => t.id === r2.json.task_id && t.contact_id === null),
   );
-  assert.ok(s.conversations.some((x) => x.contact_id === c.id));
+  assert.ok(!s.contacts.some((x) => x.name === "Synthetic chat visitor"));
+});
+
+test("website chat refuses callback without explicit reply-only consent", async () => {
+  const send = (body) => request("/public/bot", body, "POST", "");
+  const r1 = await send({ message: "Je voudrais un rendez-vous" });
+  const result = await send({
+    token: r1.json.token,
+    name: "Synthetic callback without consent",
+    phone: "0555 66 77 89",
+  });
+  const s = await state();
+  const saved = s.contacts.filter(
+    (x) => x.name === "Synthetic callback without consent",
+  ).length;
+  assert.equal(
+    result.status,
+    400,
+    `synthetic contacts created without consent=${saved}`,
+  );
+  assert.equal(saved, 0);
+  assert.ok(
+    !s.incoming.some((x) => x.name === "Synthetic callback without consent"),
+  );
+});
+
+test("website chat callback replay does not attach an unverified visitor to an existing contact", async () => {
+  const send = (body) => request("/public/bot", body, "POST", "");
+  const created = await request("/contacts", {
+    name: "Synthetic existing identity",
+    phone: "0555 66 77 91",
+    email: "synthetic-chat-existing@example.test",
+  });
+  assert.equal(created.status, 200);
+  const before = await state();
+  const bot = await send({ message: "Je voudrais un rendez-vous", lang: "en" });
+  const body = {
+    token: bot.json.token,
+    name: "Synthetic unverified caller",
+    phone: "0555 66 77 91",
+    consent: true,
+    lang: "en",
+    transcript: [
+      { from: "client", text: "SYNTHETIC TRANSCRIPT MUST NOT BE STORED" },
+    ],
+  };
+  const responses = await Promise.all([send(body), send(body)]);
+  assert.deepEqual(
+    responses.map((r) => r.status),
+    [200, 200],
+  );
+  const observed = await state();
+  const addedOpp =
+    observed.opportunities.filter((x) => x.contact_id === created.json.id)
+      .length -
+    before.opportunities.filter((x) => x.contact_id === created.json.id).length;
+  const addedTasks =
+    observed.tasks.filter((x) => x.contact_id === created.json.id).length -
+    before.tasks.filter((x) => x.contact_id === created.json.id).length;
+  assert.equal(
+    addedOpp,
+    0,
+    `synthetic directly associated opportunities=${addedOpp}; tasks=${addedTasks}; transcript retained=${JSON.stringify(observed).includes("SYNTHETIC TRANSCRIPT MUST NOT BE STORED")}`,
+  );
+  assert.equal(addedTasks, 0);
+  assert.ok(responses[0].json.intake_id > 0 && responses[0].json.task_id > 0);
+  assert.equal(responses[0].json.intake_id, responses[1].json.intake_id);
+  assert.equal(responses[0].json.task_id, responses[1].json.task_id);
+  assert.equal(
+    (await send({ ...body, name: "Synthetic changed caller" })).status,
+    409,
+  );
+  const after = await state();
+  const pending = after.incoming.filter(
+    (x) => x.name === "Synthetic unverified caller",
+  );
+  assert.equal(pending.length, 1);
+  assert.ok(pending[0].candidate_contact_ids.includes(created.json.id));
+  assert.equal(
+    after.opportunities.filter((x) => x.contact_id === created.json.id).length,
+    before.opportunities.filter((x) => x.contact_id === created.json.id).length,
+  );
+  assert.equal(
+    after.tasks.filter((x) => x.contact_id === created.json.id).length,
+    before.tasks.filter((x) => x.contact_id === created.json.id).length,
+  );
+  assert.ok(
+    !JSON.stringify(after).includes("SYNTHETIC TRANSCRIPT MUST NOT BE STORED"),
+  );
+  assert.equal(
+    (
+      await send({
+        token: "not-a-real-session",
+        name: "Synthetic unknown session",
+        phone: "0555 66 77 92",
+        consent: true,
+      })
+    ).status,
+    409,
+  );
 });
 
 test("knowledge base and smart settings", async () => {
