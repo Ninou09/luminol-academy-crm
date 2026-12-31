@@ -10,6 +10,7 @@ import {
 import { api } from "./types";
 import { arabic } from "./i18n";
 import { french } from "./french";
+import { PaymentReturnNotice } from "./payment-return";
 
 const locales: Record<string, string> = {
   fr: "fr-DZ",
@@ -583,33 +584,12 @@ export function IntakePage() {
   );
 }
 
-/** Where Chargily sends the client back after paying. */
+/** Payment-provider return is an unverified navigation, never a receipt. */
 export function PaidPage() {
-  const { lang, setLang, t } = useLang();
-  const failed = new URLSearchParams(window.location.search).has("failed");
+  const { lang, setLang } = useLang();
   return (
     <Shell lang={lang} setLang={setLang}>
-      <div className="booking-card center">
-        {failed ? (
-          <ShieldX size={48} className="bad" />
-        ) : (
-          <CheckCircle2 size={48} className="ok" />
-        )}
-        <h1>
-          {t(
-            failed
-              ? "The payment did not go through"
-              : "Payment received, thank you!",
-          )}
-        </h1>
-        <p>
-          {t(
-            failed
-              ? "No money was taken. You can try again from the link."
-              : "Your receipt is recorded by the academy.",
-          )}
-        </p>
-      </div>
+      <PaymentReturnNotice locale={lang} />
     </Shell>
   );
 }
