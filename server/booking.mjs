@@ -1,5 +1,15 @@
+import { requestPeer } from "./request-peer.mjs";
 import { createHash, randomBytes } from "node:crypto";
-import { all, one, run, insert, transaction, audit, now } from "./db.mjs";
+import {
+  all,
+  one,
+  run,
+  insert,
+  transaction,
+  audit,
+  now,
+  isHosted,
+} from "./db.mjs";
 import { normalizePhone } from "./n8n-intake.mjs";
 
 function fail(message, status = 400, extra = {}) {
@@ -212,11 +222,14 @@ export function installPublicBooking(app) {
       const b = req.body || {};
       // Bots fill hidden fields; answer as if it worked and store nothing.
       if (b.website) return res.json({ ok: true });
-      const ip = req.headers["x-real-ip"] || req.socket.remoteAddress || "?";
+      const ip = requestPeer(req, isHosted);
       const key =
         "book:" + createHash("sha256").update(String(ip)).digest("hex");
       const time = Date.now();
-      run("DELETE FROM login_attempts WHERE window_start < ?", time - 3600000);
+      run(
+        "DELETE FROM login_attempts WHERE ip_hash LIKE 'book:%' AND window_start < ?",
+        time - 3600000,
+      );
       run(
         "INSERT INTO login_attempts(ip_hash,attempts,window_start) VALUES (?,1,?) ON CONFLICT(ip_hash) DO UPDATE SET attempts=attempts+1",
         key,

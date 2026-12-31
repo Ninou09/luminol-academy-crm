@@ -1,3 +1,4 @@
+import { requestPeer } from "./request-peer.mjs";
 /**
  * Staff assistant "Demander à Luminol" and the client bot.
  * Free by default: answers come from the CRM data, the built-in help and the
@@ -6,8 +7,17 @@
  * answers and medical data are never read by either engine.
  */
 import Anthropic from "@anthropic-ai/sdk";
-import { randomBytes } from "node:crypto";
-import { all, one, run, insert, transaction, audit, now } from "./db.mjs";
+import { createHash, randomBytes } from "node:crypto";
+import {
+  all,
+  one,
+  run,
+  insert,
+  transaction,
+  audit,
+  now,
+  isHosted,
+} from "./db.mjs";
 import { helpArticles } from "./help.mjs";
 import { freeSlots } from "./booking.mjs";
 import { sendWhatsApp, whatsappConfigured } from "./integrations.mjs";
@@ -1264,9 +1274,9 @@ export function installPublicBot(app) {
   const hits = new Map();
   app.post("/api/public/bot", (req, res, next) => {
     try {
-      const ip = String(
-        req.headers["x-real-ip"] || req.socket.remoteAddress || "",
-      );
+      const ip = createHash("sha256")
+        .update(requestPeer(req, isHosted))
+        .digest("hex");
       const recent = (hits.get(ip) || []).filter(
         (t) => Date.now() - t < 600000,
       );

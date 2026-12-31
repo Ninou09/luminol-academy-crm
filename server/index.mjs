@@ -22,6 +22,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { requestPeer } from "./request-peer.mjs";
 import {
   installPublicIntegrations,
   createCheckout,
@@ -370,12 +371,13 @@ app.get("/api/public/certificate/:code", (req, res, next) => {
   }
 });
 app.post("/api/login", (req, res) => {
-  const ip = isHosted
-    ? req.headers["x-real-ip"] || req.socket.remoteAddress || "unknown"
-    : req.socket.remoteAddress;
+  const ip = requestPeer(req, isHosted);
   const key = createHash("sha256").update(String(ip)).digest("hex");
   const time = Date.now();
-  run("DELETE FROM login_attempts WHERE window_start < ?", time - 600000);
+  run(
+    "DELETE FROM login_attempts WHERE ip_hash NOT LIKE 'book:%' AND window_start < ?",
+    time - 600000,
+  );
   run(
     "INSERT INTO login_attempts(ip_hash,attempts,window_start) VALUES (?,1,?) ON CONFLICT(ip_hash) DO UPDATE SET attempts=attempts+1",
     key,
