@@ -6421,7 +6421,13 @@ html[data-theme="dark"] video {
 }
 .portal {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: 4px;
+}
+.portal .booking-step {
+  min-width: 0;
 }
 .portal h1 {
   font-size: 28px;
@@ -6436,13 +6442,24 @@ html[data-theme="dark"] video {
   border-bottom: 1px solid var(--line);
   font-size: 14.5px;
 }
+.portal-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
 .portal-row > strong {
-  min-width: 120px;
+  min-width: min(120px, 100%);
   text-transform: capitalize;
 }
 .portal-row > span {
-  flex: 1;
+  flex: 1 1 10rem;
   color: #4f5e57;
+}
+.portal .button {
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .campaign-grid .form-grid.padded-grid {
   padding: 0 24px 10px;
