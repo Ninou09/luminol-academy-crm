@@ -38,7 +38,6 @@ import {
   HeartHandshake,
   UserPlus,
   KeyRound,
-  Database,
   Upload,
   Stethoscope,
   CreditCard,
@@ -47,6 +46,7 @@ import {
   UserX,
 } from "lucide-react";
 import { useApp } from "./context";
+import { BackupDownloadButton } from "./backup-download";
 import { FinanceDashboard } from "./finance";
 import { LoginJournal } from "./roles";
 import { RulesPanel, HeatBadge, StockPanel } from "./reception";
@@ -2812,12 +2812,7 @@ export function SettingsPage() {
           >
             <div className="data-actions">
               <span>{t("File type: SQLite database (keep it private).")}</span>
-              <Button
-                icon={<Database size={16} />}
-                onClick={() => window.open("/api/admin/backup", "_self")}
-              >
-                {t("Download backup")}
-              </Button>
+              <BackupDownloadButton />
             </div>
           </Panel>
           <Panel

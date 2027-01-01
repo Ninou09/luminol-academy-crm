@@ -3348,10 +3348,63 @@ write(
 );
 
 // Full backup (download) ---------------------------------------------------
-app.get("/api/admin/backup", async (req, res, next) => {
+app.get("/api/admin/backup", (req, res, next) => {
   try {
     allow(req, ["admin"]);
     protectRegistryBackupOrReset(req.user);
+    res.setHeader("Allow", "POST");
+    res.status(405).json({ error: "Confirm your identity to download a backup." });
+  } catch (e) {
+    next(e);
+  }
+});
+function requireBackupStepUp(req) {
+  const u = one("SELECT * FROM users WHERE id=? AND active=1", req.user.id);
+  must(u, "Your role does not have access to this action.", 403);
+  const time = Date.now();
+  const attempts = transaction(() => {
+    run(
+      "DELETE FROM backup_step_up_attempts WHERE window_start < ?",
+      time - 600000,
+    );
+    run(
+      "INSERT INTO backup_step_up_attempts(user_id,attempts,window_start) VALUES (?,1,?) ON CONFLICT(user_id) DO UPDATE SET attempts=attempts+1",
+      u.id,
+      time,
+    );
+    return one(
+      "SELECT attempts FROM backup_step_up_attempts WHERE user_id=?",
+      u.id,
+    ).attempts;
+  });
+  must(attempts <= 8, "Too many attempts. Try again in ten minutes.", 429);
+  const { password, code } = req.body || {};
+  let passwordValid = false;
+  try {
+    passwordValid =
+      typeof password === "string" &&
+      password.length > 0 &&
+      password.length <= 200 &&
+      verifyPassword(password, u.password_hash);
+  } catch {
+    // Invalid stored verifier must not disclose internal details.
+  }
+  must(
+    passwordValid &&
+      (!u.totp_enabled ||
+        (typeof code === "string" &&
+          /^\d{6}$/.test(code) &&
+          verifyTotp(u.totp_secret, code))),
+    "Current password or authenticator code is incorrect.",
+    401,
+  );
+  run("DELETE FROM backup_step_up_attempts WHERE user_id=?", u.id);
+}
+app.post("/api/admin/backup", async (req, res, next) => {
+  try {
+    allow(req, ["admin"]);
+    protectRegistryBackupOrReset(req.user);
+    requireBackupStepUp(req);
     const folder = await mkdtemp(join(tmpdir(), "luminol-backup-"));
     const file = join(folder, "backup.sqlite");
     try {
@@ -3367,6 +3420,10 @@ app.get("/api/admin/backup", async (req, res, next) => {
         copy.close();
       }
       const bytes = await readFile(file);
+      audit(req.user.id, null, "Backup export prepared.", "system", "internal");
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      res.setHeader("X-Robots-Tag", "noindex, nofollow");
       res.setHeader(
         "Content-Disposition",
         `attachment; filename="luminol-backup-${now().slice(0, 10)}.sqlite"`,

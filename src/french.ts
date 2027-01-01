@@ -825,6 +825,19 @@ export const french: Record<string, string> = {
     "Une copie complète est faite automatiquement chaque jour et gardée 30 jours. Vous pouvez aussi en télécharger une.",
   "File type: SQLite database (keep it private).":
     "Type de fichier : base SQLite (à garder privée).",
+  "Confirm your identity to download a backup.":
+    "Confirmez votre identité pour télécharger une sauvegarde.",
+  "Confirm backup download":
+    "Confirmer le téléchargement de la sauvegarde",
+  "This file contains private records and authentication material. Store it securely.":
+    "Ce fichier contient des données privées et des éléments d’authentification. Conservez-le en lieu sûr.",
+  "Authenticator code":
+    "Code d’authentification",
+  "Backup download failed.":
+    "Le téléchargement de la sauvegarde a échoué.",
+  "Current password or authenticator code is incorrect.":
+    "Le mot de passe actuel ou le code d’authentification est incorrect.",
+  "Too many attempts. Try again in ten minutes.": "Trop de tentatives. Réessayez dans dix minutes.",
   "Download backup": "Télécharger une sauvegarde",
   "Download your data as spreadsheets (CSV, opens in Excel).":
     "Téléchargez vos données (CSV, s’ouvre dans Excel).",

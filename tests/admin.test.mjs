@@ -421,7 +421,9 @@ test("templates can be edited and a backup can be downloaded", async () => {
     200,
   );
   const res = await fetch(base + "/api/admin/backup", {
-    headers: { cookie: admin },
+    method: "POST",
+    headers: { cookie: admin, "content-type": "application/json" },
+    body: JSON.stringify({ password: "RealAdminPassword!2026" }),
   });
   assert.equal(res.status, 200);
   const bytes = Buffer.from(await res.arrayBuffer());
