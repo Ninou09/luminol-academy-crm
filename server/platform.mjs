@@ -838,11 +838,40 @@ function collectEvents() {
   });
   return out;
 }
+// Only direct HTTP(S) endpoints are supported. Hosted CRM keeps HTTPS-only;
+// local installations can still use their explicitly configured local receiver.
+function webhookEndpoint(value) {
+  if (
+    typeof value !== "string" ||
+    !/^https?:\/\//i.test(value) ||
+    /[\s\\]/.test(value)
+  )
+    return null;
+  try {
+    const url = new URL(value);
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      (isHosted && url.protocol !== "https:") ||
+      !url.hostname ||
+      url.username ||
+      url.password ||
+      url.hash
+    )
+      return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
 async function deliver({ hook, body }) {
   let status;
   try {
-    const res = await fetch(hook.url, {
+    const destination = webhookEndpoint(hook.url);
+    if (!destination) throw new Error("Invalid webhook endpoint");
+    const res = await fetch(destination, {
       method: "POST",
+      // A redirect is a new, unapproved destination for signed private data.
+      redirect: "error",
       headers: {
         "Content-Type": "application/json",
         "X-Luminol-Signature":
@@ -2479,12 +2508,8 @@ export function installPlatform(app, h) {
   write("/api/webhooks", ["admin"], (req) => {
     const url = text(req.body.url, "Address", 500);
     must(
-      /^https?:\/\/[^\s]+$/.test(url),
-      "Enter an address starting with https://",
-    );
-    must(
-      !isHosted || url.startsWith("https://"),
-      "The address must start with https://",
+      webhookEndpoint(url),
+      "Enter a valid direct webhook address without credentials or a fragment.",
     );
     const list = (req.body.events || []).filter(
       (e) => webhookEvents.includes(e) || e === "*",
