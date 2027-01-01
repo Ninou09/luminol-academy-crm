@@ -23,6 +23,10 @@ Use [.env.example](.env.example) to discover supported configuration. Bootstrap 
 7. Perform approved acceptance checks for role scope, login/session behavior, Arabic RTL/mobile, replay and error handling, backup/restore, and the paired integration. Review privacy, security, accessibility and provider limits where needed before real records are processed.
 8. Obtain explicit owner release approval, then use an approved deployment procedure. Independently validate the running revision after deployment and stop if any check fails. Do not re-enable automatic deployment as a side effect.
 
+## Public form and bot request budgets
+
+The existing rolling limits (five form attempts and 41 bot attempts in ten minutes per actual peer) persist across workspace restarts and hosted snapshot requests. Only scoped hashes and timestamps are retained; expired rows are purged during subsequent budget checks, so inactive workspaces and retained backups are not promised physical wall-clock removal. This is an application-level abuse limit, not a network edge or DDoS guarantee. Configure and verify the actual hosting perimeter separately.
+
 ## Backup and recovery
 
 Authorized Director backup download creates a consistent SQLite copy without active authentication sessions; registry owner controls apply where relevant. The export does not sign out anyone in the source system. Restrict access to backups: they still contain confidential records and password hashes. For a raw offline copy or older backup, revoke all restored sessions before serving any traffic, as part of the isolated restore runbook. Store backups in restricted encrypted storage outside the checkout. For local backup by copying database files, stop the server first and preserve the data directory as a set. Verify backup age, retention and restore procedure against the approved operating environment rather than treating a current cloud snapshot as a backup policy.

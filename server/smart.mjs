@@ -1,3 +1,4 @@
+import { consumePublicPeerBudget } from "./public-peer-budget.mjs";
 /**
  * Staff assistant "Demander à Luminol" and the client bot.
  * Free by default: answers come from the CRM data, the built-in help and the
@@ -1261,20 +1262,12 @@ export function installSmart(
 
 /** Public chat for the website widget. Messages are kept once a phone is given. */
 export function installPublicBot(app) {
-  const hits = new Map();
   app.post("/api/public/bot", (req, res, next) => {
     try {
-      const ip = String(
-        req.headers["x-real-ip"] || req.socket.remoteAddress || "",
-      );
-      const recent = (hits.get(ip) || []).filter(
-        (t) => Date.now() - t < 600000,
-      );
-      if (recent.length > 40)
+      if (!consumePublicPeerBudget(req, "bot"))
         return res
           .status(429)
           .json({ error: "Too many messages. Try again later." });
-      hits.set(ip, [...recent, Date.now()]);
       const b = req.body || {};
       const message = str(b.message, 1000);
       const lang = b.lang === "ar" ? "ar" : "fr";

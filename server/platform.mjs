@@ -1,3 +1,4 @@
+import { consumePublicPeerBudget } from "./public-peer-budget.mjs";
 import { protectRegistryOwner } from "./portal-registration-registry.mjs";
 import { inquiryReviewQueue } from "./n8n-intake.mjs";
 import {
@@ -1123,9 +1124,7 @@ export function platformState(u, ids, perms) {
 // Routes ----------------------------------------------------------------------
 export function installPlatformPublic(app) {
   // 4. Public forms.
-  const hits = new Map();
-  const ipKey = (req) =>
-    hash(String(req.headers["x-real-ip"] || req.socket.remoteAddress || ""));
+
   app.get("/api/public/forms/:slug", (req, res, next) => {
     try {
       const f = one(
@@ -1157,15 +1156,14 @@ export function installPlatformPublic(app) {
       if (!f) fail("This form is not available.", 404);
       const b = req.body || {};
       // Spam: hidden field filled, sent too fast, or too many from one address.
-      const key = ipKey(req);
-      const recent = (hits.get(key) || []).filter(
-        (t) => Date.now() - t < 600000,
-      );
-      if (b.website || Number(b.elapsed_ms) < 2500 || recent.length >= 5) {
+      if (
+        b.website ||
+        Number(b.elapsed_ms) < 2500 ||
+        !consumePublicPeerBudget(req, "form")
+      ) {
         run("UPDATE forms SET spam=spam+1 WHERE id=?", f.id);
         return res.json({ ok: true });
       }
-      hits.set(key, [...recent, Date.now()]);
       const fields = json(f.fields, []);
       const answers =
         b.answers && typeof b.answers === "object" ? b.answers : {};
