@@ -1210,65 +1210,18 @@ export function installSmart(
     "patch",
   );
 
-  // Receipt photo → amount, date, reference (Claude vision when available).
-  app.post("/api/ai/receipt", async (req, res, next) => {
+  // Private receipt images never leave the CRM through the legacy endpoint.
+  app.post("/api/ai/receipt", (req, res, next) => {
     try {
       allow(req, ["admin", "admissions", "finance"]);
-      must(
-        aiAvailable(),
-        "Reading photos with AI is not set up; the free reader in the browser is used instead.",
-        503,
-      );
-      const image = String(req.body?.image || "");
-      const m = image.match(
-        /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/,
-      );
-      must(
-        m && m[2].length < 7_000_000,
-        "Send a PNG, JPEG or WebP photo under 5 MB.",
-      );
-      const r = await claude().beta.messages.create({
-        model: "claude-opus-5-5",
-        max_tokens: 500,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        output_config: { effort: "low" },
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "image",
-                source: { type: "base64", media_type: m[1], data: m[2] },
-              },
-              {
-                type: "text",
-                text: 'This is a payment receipt from Algeria (CCP, BaridiMob, bank or cash receipt). Reply with JSON only: {"amount_da": number or null, "date": "YYYY-MM-DD" or null, "reference": string or null, "payer": string or null}.',
-              },
-            ],
-          },
-        ],
-      });
-      recordUsage(req.user.id, "receipt", r.usage);
-      const raw = r.content
-        .filter((b) => b.type === "text")
-        .map((b) => b.text)
-        .join("");
-      let out = {};
-      try {
-        out = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
-      } catch {
-        out = {};
-      }
-      res.json({
-        amount: out.amount_da ?? null,
-        date: out.date ?? null,
-        reference: out.reference ?? null,
-        payer: out.payer ?? null,
-        engine: "claude",
-      });
-    } catch (e) {
-      next(e);
+      res
+        .status(503)
+        .json({
+          error:
+            "Photo recognition is disabled. Enter receipt details manually.",
+        });
+    } catch (error) {
+      next(error);
     }
   });
 }
