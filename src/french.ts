@@ -773,6 +773,12 @@ export const french: Record<string, string> = {
     "Au moins 10 caractères. Transmettez-le en privé à la personne.",
   "Set password": "Définir le mot de passe",
   "New password": "Nouveau mot de passe",
+  "Your current password is incorrect.":
+    "Votre mot de passe actuel est incorrect.",
+  "Use My account to change your own two-step sign-in.":
+    "Utilisez Mon compte pour modifier votre propre connexion en deux étapes.",
+  "Too many attempts. Try again in ten minutes.":
+    "Trop de tentatives. Réessayez dans dix minutes.",
   "Current password": "Mot de passe actuel",
   "Leave empty to keep your password. At least 10 characters.":
     "Laisser vide pour garder votre mot de passe. Au moins 10 caractères.",

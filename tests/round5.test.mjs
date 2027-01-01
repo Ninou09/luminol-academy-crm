@@ -115,15 +115,26 @@ test("forgotten password: same answer for unknown e-mails, one-time link works",
 });
 
 test("two-step sign-in asks for the authenticator code", async () => {
-  const setup = await request("/account/2fa/setup", {});
+  const setup = await request("/account/2fa/setup", {
+    password: "RealAdminPassword!2026",
+  });
   assert.equal(setup.status, 200);
   assert.equal(
-    (await request("/account/2fa/enable", { code: "000000" })).status,
+    (
+      await request("/account/2fa/enable", {
+        password: "RealAdminPassword!2026",
+        code: "000000",
+      })
+    ).status,
     400,
   );
   assert.equal(
-    (await request("/account/2fa/enable", { code: totp(setup.json.secret) }))
-      .status,
+    (
+      await request("/account/2fa/enable", {
+        password: "RealAdminPassword!2026",
+        code: totp(setup.json.secret),
+      })
+    ).status,
     200,
   );
   const noCode = await login("admin@luminol.demo", "RealAdminPassword!2026");
@@ -140,6 +151,7 @@ test("two-step sign-in asks for the authenticator code", async () => {
     (
       await request("/account/2fa/disable", {
         password: "RealAdminPassword!2026",
+        code: totp(setup.json.secret),
       })
     ).status,
     200,
@@ -155,8 +167,22 @@ test("receipts are numbered within the year", async () => {
     method: "Cash",
   });
   const after = (await request("/state")).json;
-  const numbers = after.payments.map((p) => p.receipt_no).sort((a, b) => a - b);
-  assert.equal(numbers[numbers.length - 1], numbers.length);
+  const priorIds = new Set(s.payments.map((p) => p.id));
+  const added = after.payments.filter((p) => !priorIds.has(p.id));
+  assert.equal(added.length, 1);
+  const receiptYear = added[0].created_at.slice(0, 4);
+  const priorYear = s.payments.filter(
+    (p) => p.created_at.slice(0, 4) === receiptYear,
+  );
+  // The sample data can span New Year. Only numbers in the receipt's
+  // creation year count; historic imports may have an unnumbered receipt.
+  const maxPrior = Math.max(
+    0,
+    priorYear.length,
+    ...priorYear.map((p) => p.receipt_no),
+  );
+  assert.equal(added[0].receipt_no, maxPrior + 1);
+  assert.ok(!priorYear.some((p) => p.receipt_no === added[0].receipt_no));
 });
 
 test("psychology: intake file and session notes stay private to the author", async () => {
