@@ -983,6 +983,8 @@ test(
     const expected = (await ownerRequest(ownerRoute)).data;
     const exported = await live.request("/api/admin/backup", {
       cookie: live.owner,
+      method: "POST",
+      body: { password: live.password },
       binary: true,
     });
     assert.equal(exported.status, 200);

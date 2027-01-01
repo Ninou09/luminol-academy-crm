@@ -795,6 +795,19 @@ Object.assign(arabic, {
   "clients imported": "عملاء تم استيرادهم",
   Import: "استيراد",
   Backups: "النسخ الاحتياطية",
+  "Confirm your identity to download a backup.":
+    "أكد هويتك لتنزيل نسخة احتياطية.",
+  "Confirm backup download":
+    "تأكيد تنزيل النسخة الاحتياطية",
+  "This file contains private records and authentication material. Store it securely.":
+    "يحتوي هذا الملف على سجلات خاصة وبيانات مصادقة. احتفظ به في مكان آمن.",
+  "Authenticator code":
+    "رمز المصادقة",
+  "Backup download failed.":
+    "فشل تنزيل النسخة الاحتياطية.",
+  "Current password or authenticator code is incorrect.":
+    "كلمة المرور الحالية أو رمز المصادقة غير صحيح.",
+  "Too many attempts. Try again in ten minutes.": "محاولات كثيرة جدًا. حاول مرة أخرى بعد عشر دقائق.",
   "Download backup": "تنزيل نسخة احتياطية",
 });
 
