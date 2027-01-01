@@ -203,7 +203,9 @@ const permissions = (u) => ({
   editAdmissions: ["admin", "admissions", "manager"].includes(u.role),
   editAcademic: ["admin", "academic", "manager"].includes(u.role),
   editFinance: canTakePayments(u),
-  expenses: ["admin", "finance", "manager"].includes(u.role),
+  expenses:
+    rightOf(u, "finance") !== false &&
+    ["admin", "finance", "manager"].includes(u.role),
   attendance: ["admin", "academic", "instructor", "manager"].includes(u.role),
   admin: u.role === "admin",
   ownerRegistry: isRegistryOwner(u),
@@ -325,10 +327,56 @@ function mutate(req, fn) {
     return result;
   });
 }
+// Explicit revocations must be checked before the idempotency cache, not just
+// inside handlers: a cached response must not bypass a newly revoked right.
+const financeMutationPaths = new Set([
+  "/api/charges",
+  "/api/charges/:id",
+  "/api/charges/:id/split",
+  "/api/charges/:id/invoice",
+  "/api/payments",
+  "/api/payments/:id",
+  "/api/refunds",
+  "/api/expenses",
+  "/api/expenses/:id",
+  "/api/goals",
+  "/api/subscriptions",
+  "/api/subscriptions/:id",
+  "/api/subscriptions/bill",
+  "/api/promo-codes",
+  "/api/promo-codes/:id",
+  "/api/promo-codes/apply",
+  "/api/gift-cards",
+  "/api/gift-cards/redeem",
+  "/api/stock",
+  "/api/stock/:id",
+  "/api/stock/:id/sell",
+]);
+const requireFinanceWrite = (u) =>
+  must(
+    rightOf(u, "finance") !== false,
+    "Your access does not include financial changes.",
+    403,
+  );
+const requirePaymentReminder = (u, refId) => {
+  must(canTakePayments(u), "Payment reminders are restricted.", 403);
+  const charge = found("charges", refId, "Charge");
+  contactAccess(u, charge.contact_id);
+  return charge;
+};
 const write = (path, roles, fn, method = "post") =>
   app[method](path, async (req, res, next) => {
     try {
       allow(req, roles);
+      if (financeMutationPaths.has(path)) requireFinanceWrite(req.user);
+      if (method === "delete")
+        must(
+          rightOf(req.user, "delete") !== false,
+          "Your access does not include deleting.",
+          403,
+        );
+      if (path === "/api/reminders" && req.body?.kind === "payment")
+        requirePaymentReminder(req.user, req.body.ref_id);
       const result = mutate(req, () => fn(req));
       await pumpEvents();
       res.json(result);
@@ -1183,6 +1231,7 @@ write("/api/enroll", ["admin", "admissions", "academic"], (req) => {
     o.id,
   );
   const p = program(c.program_id);
+  if (p.price > 0) requireFinanceWrite(req.user);
   if (p.price > 0)
     insert("charges", {
       contact_id: o.contact_id,
@@ -2176,11 +2225,6 @@ const del = (path, roles, fn) =>
         "Only the director can delete this.",
         403,
       );
-      must(
-        rightOf(req.user, "delete") !== false || roles.includes("instructor"),
-        "Your access does not include deleting.",
-        403,
-      );
       bin = [];
       try {
         const result = fn(req) ?? { ok: true };
@@ -3156,6 +3200,7 @@ write("/api/packages", packageRoles, (req) => {
     ? integer(b.price, "Price", 0)
     : (packageOffers.find((o) => o.title === b.title)?.price || 0) * 100;
   if (price > 0) {
+    requireFinanceWrite(req.user);
     must(
       ["admin", "finance", "admissions"].includes(req.user.role),
       "Only finance can add a price.",
@@ -3658,7 +3703,7 @@ write(
     const row =
       kind === "appointment"
         ? appointmentAccess(req.user, req.body.ref_id)
-        : found("charges", req.body.ref_id, "Charge");
+        : requirePaymentReminder(req.user, req.body.ref_id);
     const id = insert("reminders", {
       kind,
       ref_id: row.id,
@@ -4009,6 +4054,7 @@ write(
       created_at: now(),
     });
     const p = program(target.program_id);
+    if (p.price > 0 && req.body.charge !== false) requireFinanceWrite(req.user);
     if (p.price > 0 && req.body.charge !== false)
       insert("charges", {
         contact_id: e.contact_id,
@@ -4055,6 +4101,7 @@ const financeRoles = ["admin", "finance"];
 app.post("/api/charges/:id/checkout", async (req, res, next) => {
   try {
     allow(req, ["admin", "finance", "admissions"]);
+    requireFinanceWrite(req.user);
     res.json(
       await createCheckout(req.params.id, originOf(req, isHosted), req.user.id),
     );
@@ -4206,6 +4253,14 @@ app.post("/api/whatsapp/send", async (req, res, next) => {
       must(
         a.contact_id === c.id,
         "This appointment belongs to another contact.",
+        403,
+      );
+    }
+    if (req.body.kind === "payment") {
+      const charge = requirePaymentReminder(req.user, req.body.ref_id);
+      must(
+        charge.contact_id === c.id,
+        "This charge belongs to another contact.",
         403,
       );
     }
