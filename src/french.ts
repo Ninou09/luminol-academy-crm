@@ -2251,6 +2251,10 @@ Object.assign(french, {
   "Push notifications on the phone": "Notifications sur le téléphone",
   "Create a new link (the old one stops)":
     "Créer un nouveau lien (l'ancien s'arrête)",
+  "Keep this private calendar link only in approved calendar apps. Anyone with the link can read your schedule and meeting links.":
+    "Gardez ce lien d’agenda privé uniquement dans les applications d’agenda autorisées. Toute personne qui le détient peut lire vos horaires et liens de réunion.",
+  "The meeting link must be a valid HTTPS URL without credentials or spaces.":
+    "Le lien de réunion doit être une URL HTTPS valide, sans identifiants ni espaces.",
   "Create my calendar link": "Créer mon lien d'agenda",
   "late payment(s)": "paiement(s) en retard",
   "No appointment today.": "Aucun rendez-vous aujourd'hui.",

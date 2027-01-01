@@ -96,6 +96,8 @@ import {
 import { predictions, trainAll, trainIfOld } from "./ml.mjs";
 import { applyOwnerData, packageOffers } from "./owner-data.mjs";
 
+import { safeMeetingUrl } from "./calendar-ics.mjs";
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 try {
   applyOwnerData();
@@ -2498,7 +2500,10 @@ function meetingUrl(b, existing) {
     b.meeting_url !== ""
   ) {
     const url = text(b.meeting_url, "Meeting link", 300);
-    must(/^https:\/\//.test(url), "The meeting link must start with https://");
+    must(
+      safeMeetingUrl(url),
+      "The meeting link must be a valid HTTPS URL without credentials or spaces.",
+    );
     return url;
   }
   if (b.online === true && !existing.meeting_url)
