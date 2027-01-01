@@ -452,6 +452,20 @@ app.post("/api/login", (req, res) => {
   res.json({ ok: true });
 });
 app.use("/api", (req, res, next) => {
+  // Public routes and bearer-key integrations are registered above this cookie
+  // boundary. A same-site sibling origin can send cookies even with SameSite
+  // Strict, and CORS alone does not stop GET/HEAD handlers from doing work.
+  const origin = req.headers.origin;
+  const fetchSite = req.headers["sec-fetch-site"];
+  if (
+    (origin &&
+      origin !== `${isHosted ? "https" : "http"}://${req.headers.host}`) ||
+    fetchSite === "cross-site" ||
+    fetchSite === "same-site"
+  )
+    return res
+      .status(403)
+      .json({ error: "Cross-origin workspace requests are not allowed." });
   const token = (req.headers.cookie || "")
     .split(";")
     .map((x) => x.trim())
