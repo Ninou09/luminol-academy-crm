@@ -778,7 +778,7 @@ function fullState(u) {
     ),
     aiUsage:
       u.role === "admin"
-        ? { month: monthTokens(), configured: !!process.env.ANTHROPIC_API_KEY }
+        ? { month: monthTokens(), configured: aiConfigured() }
         : undefined,
     tourDone: !!one("SELECT tour_done FROM users WHERE id=?", u.id)?.tour_done,
     users_rights:

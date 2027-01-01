@@ -2278,6 +2278,13 @@ Object.assign(arabic, {
   "a good time for campaigns.": "وقت مناسب للحملات.",
   "Claude key": "مفتاح Claude",
   "everything still works for free": "كل شيء يعمل مجانًا مع ذلك",
+  "The assistant and bot use local data and the knowledge base. External AI is disabled to protect private CRM information.":
+    "يستخدم المساعد والروبوت البيانات المحلية وقاعدة المعرفة. تم تعطيل الذكاء الاصطناعي الخارجي لحماية معلومات إدارة العملاء الخاصة.",
+  "Local assistant available": "المساعد المحلي متاح",
+  "External AI disabled for privacy":
+    "الذكاء الاصطناعي الخارجي معطّل لحماية الخصوصية",
+  "Historical external AI tokens this month":
+    "رموز الذكاء الاصطناعي الخارجي المستخدمة سابقًا هذا الشهر",
   "Use Claude when the key is set": "استخدام Claude عند وجود المفتاح",
   "Monthly limit (tokens)": "الحد الشهري (رموز)",
   "Used this month": "المستعمل هذا الشهر",

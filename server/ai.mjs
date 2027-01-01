@@ -1,7 +1,7 @@
 /**
- * AI assistant (Claude API). Hidden unless ANTHROPIC_API_KEY is set.
- * Psychologist notes, intake answers, session notes and medical data are
- * never sent: only names, dates, services, amounts and request stages.
+ * Legacy CRM provider routes. Disabled by the CRM privacy policy, even when
+ * an API key is configured. Client names, services, finance and other private
+ * CRM data must never be sent to a third-party model.
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { all, one, chargeRows } from "./db.mjs";
