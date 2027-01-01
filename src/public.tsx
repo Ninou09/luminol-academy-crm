@@ -641,7 +641,7 @@ export function PublicFormPage() {
     setBusy(true);
     setError("");
     try {
-      await api(`/public/forms/${encodeURIComponent(slug)}`, {
+      const response = await api(`/public/forms/${encodeURIComponent(slug)}`, {
         answers,
         consent,
         website: trap,
@@ -649,6 +649,10 @@ export function PublicFormPage() {
         lang,
         utm: params.get("utm_campaign") || "",
       });
+      if (response?.ok !== true || response?.saved !== true)
+        throw new Error(
+          "We could not confirm your enquiry. Please contact the academy before sending another one.",
+        );
       setDone(true);
     } catch (err: any) {
       setError(t(err.message));

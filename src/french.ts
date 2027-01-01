@@ -2357,6 +2357,8 @@ Object.assign(french, {
   "Apply a promo code": "Appliquer un code promo",
   "Tag or segment": "Étiquette ou segment",
   "All tags and segments": "Toutes les étiquettes et segments",
+  "We could not confirm your enquiry. Please contact the academy before sending another one.":
+    "Nous n’avons pas pu confirmer votre demande. Contactez l’académie avant d’en envoyer une autre.",
   "Thank you, your request was sent.": "Merci, votre demande a été envoyée.",
   "The academy will contact you very soon.":
     "L'académie vous contactera très bientôt.",
