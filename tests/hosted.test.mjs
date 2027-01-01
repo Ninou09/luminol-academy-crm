@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -212,6 +212,29 @@ test("a failed daily backup remains unconfirmed and retries on a successful requ
   assert.equal(attempts, 1);
   assert.equal(copies.length, 0);
   const cookie = login.headers.get("set-cookie").split(";")[0];
+  // Inject synthetic transient credentials into the already-committed
+  // in-memory snapshot, without accessing any real database or provider.
+  const folder = await mkdtemp(join(tmpdir(), "crm-backup-fixture-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const sourceFile = join(folder, "source.sqlite");
+  const saved = await store.read();
+  await writeFile(sourceFile, saved.bytes);
+  const source = new DatabaseSync(sourceFile);
+  try {
+    source
+      .prepare(
+        "INSERT INTO password_resets (token_hash,user_id,expires,used) VALUES ('synthetic-hash',1,?,0)",
+      )
+      .run(Date.now() + 600000);
+    source
+      .prepare(
+        "INSERT INTO bot_sessions (token,lang,created_at) VALUES ('synthetic-chat','fr',?)",
+      )
+      .run(new Date().toISOString());
+  } finally {
+    source.close();
+  }
+  await store.write(await readFile(sourceFile), saved.etag);
   const status = async () => {
     const response = await fetch(base + "/api/system/status", {
       headers: { cookie },
@@ -225,8 +248,6 @@ test("a failed daily backup remains unconfirmed and retries on a successful requ
   assert.equal((await status()).lastBackup, copies[0].day);
   assert.equal(attempts, 2, "a confirmed date is not copied again");
 
-  const folder = await mkdtemp(join(tmpdir(), "crm-backup-fixture-"));
-  t.after(() => rm(folder, { recursive: true, force: true }));
   const file = join(folder, "copy.sqlite");
   await writeFile(file, copies[0].bytes);
   const restored = new DatabaseSync(file, { readOnly: true });
@@ -240,13 +261,43 @@ test("a failed daily backup remains unconfirmed and retries on a successful requ
       restored.prepare("SELECT email FROM users WHERE id=1").get().email,
       "backup-fixture@example.test",
     );
-    assert.equal(
-      restored.prepare("SELECT COUNT(*) AS n FROM auth_sessions").get().n,
-      1,
+    assert.deepEqual(
+      {
+        login: restored.prepare("SELECT COUNT(*) AS n FROM auth_sessions").get()
+          .n,
+        reset: restored
+          .prepare("SELECT COUNT(*) AS n FROM password_resets")
+          .get().n,
+        chat: restored.prepare("SELECT COUNT(*) AS n FROM bot_sessions").get()
+          .n,
+      },
+      { login: 0, reset: 0, chat: 0 },
     );
   } finally {
     restored.close();
   }
+  const current = await store.read();
+  await writeFile(sourceFile, current.bytes);
+  const stillLive = new DatabaseSync(sourceFile, { readOnly: true });
+  try {
+    assert.deepEqual(
+      {
+        login: stillLive
+          .prepare("SELECT COUNT(*) AS n FROM auth_sessions")
+          .get().n,
+        reset: stillLive
+          .prepare("SELECT COUNT(*) AS n FROM password_resets")
+          .get().n,
+        chat: stillLive.prepare("SELECT COUNT(*) AS n FROM bot_sessions").get()
+          .n,
+      },
+      { login: 1, reset: 1, chat: 1 },
+      "source snapshot must remain intact",
+    );
+  } finally {
+    stillLive.close();
+  }
+  assert.equal((await status()).lastBackup, copies[0].day);
 });
 
 test("backup confirmation CAS conflicts do not invalidate an acknowledged workspace save", async (t) => {

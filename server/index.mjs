@@ -15,7 +15,7 @@ import {
   prepareContactMerge,
 } from "./portal-registration-registry.mjs";
 import { createHash, randomBytes } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
+import { scrubBackupCredentials } from "./backup-credentials.mjs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
@@ -3356,16 +3356,9 @@ app.get("/api/admin/backup", async (req, res, next) => {
     const file = join(folder, "backup.sqlite");
     try {
       db.exec(`VACUUM INTO '${file.replaceAll("'", "''")}'`);
-      // A recovery copy restores business data, never old login sessions.
-      // Scrub the exported database only; active users remain signed in.
-      const copy = new DatabaseSync(file);
-      try {
-        copy.exec(
-          "PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; DELETE FROM auth_sessions;",
-        );
-      } finally {
-        copy.close();
-      }
+      // A recovery copy restores business data, never copied temporary
+      // access credentials. Scrub only the export; the source stays intact.
+      scrubBackupCredentials(file);
       const bytes = await readFile(file);
       res.setHeader(
         "Content-Disposition",

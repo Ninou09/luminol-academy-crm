@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { withDatabase, initializeDatabase, adminPassword } from "./db.mjs";
 import { applyOwnerData } from "./owner-data.mjs";
+import { scrubBackupCredentials } from "./backup-credentials.mjs";
 
 function boundedSnapshot(bytes) {
   if (bytes.length > 64 * 1024 * 1024)
@@ -125,7 +126,16 @@ export function createHostedHandler(app, store) {
             // Copy only a durable workspace. Confirm the date with a separate
             // conditional save, so a failed copy can retry and a concurrent
             // update can never be overwritten by this housekeeping write.
-            await store.backup(bytes, day);
+            const backupPath = join(directory, "backup.sqlite");
+            // Sanitize a separate copy of the exact committed bytes. Never
+            // remove authentication state from the active snapshot or reuse
+            // scrubbed bytes for the confirmation CAS.
+            await writeFile(backupPath, bytes);
+            scrubBackupCredentials(backupPath);
+            await store.backup(
+              boundedSnapshot(await readFile(backupPath)),
+              day,
+            );
             const confirmation = new DatabaseSync(path);
             try {
               confirmation
