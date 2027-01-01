@@ -15,6 +15,11 @@ import {
   prepareContactMerge,
 } from "./portal-registration-registry.mjs";
 import { createHash, randomBytes } from "node:crypto";
+import {
+  reserveStaffLogin,
+  clearStaffLogin,
+  recordStaffSignIn,
+} from "./staff-login-budget.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -369,6 +374,8 @@ app.get("/api/public/certificate/:code", (req, res, next) => {
     next(e);
   }
 });
+// Equal-cost password verification for a syntactically valid unknown account.
+const dummyLoginHash = hashPassword(randomBytes(32).toString("base64url"));
 app.post("/api/login", (req, res) => {
   const ip = isHosted
     ? req.headers["x-real-ip"] || req.socket.remoteAddress || "unknown"
@@ -389,28 +396,26 @@ app.post("/api/login", (req, res) => {
       .status(429)
       .json({ error: "Too many attempts. Try again in ten minutes." });
   const { email, password } = req.body || {};
-  const u =
-    typeof email === "string"
-      ? one(
-          "SELECT * FROM users WHERE email=? AND active=1",
-          email.trim().toLowerCase(),
-        )
-      : null;
+  const address = typeof email === "string" ? email.trim().toLowerCase() : "";
+  const normalized = address && address.length <= 254 ? address : "";
+  // Use the same budget for known and unknown addresses. A successful sign-in
+  // on another account cannot clear this account's attempt window.
+  const account = normalized ? reserveStaffLogin(normalized, time) : null;
+  if (account && !account.permitted)
+    return res
+      .status(429)
+      .json({ error: "Too many attempts. Try again in ten minutes." });
+  const u = normalized
+    ? one("SELECT * FROM users WHERE email=? AND active=1", normalized)
+    : null;
   const device = String(req.headers["user-agent"] || "").slice(0, 200);
-  if (
-    !u ||
-    typeof password !== "string" ||
-    password.length > 200 ||
-    !verifyPassword(password, u.password_hash)
-  ) {
+  const passwordMatches =
+    typeof password === "string" &&
+    password.length <= 200 &&
+    verifyPassword(password, u?.password_hash || dummyLoginHash);
+  if (!u || !passwordMatches) {
     if (typeof email === "string")
-      insert("login_events", {
-        user_id: u?.id ?? null,
-        email: email.trim().toLowerCase().slice(0, 254),
-        success: 0,
-        device,
-        created_at: now(),
-      });
+      recordStaffSignIn(u?.id ?? null, address.slice(0, 254), false, device);
     return res.status(401).json({ error: "Email or password is incorrect." });
   }
   if (u.totp_enabled) {
@@ -419,22 +424,16 @@ app.post("/api/login", (req, res) => {
         error: "Enter the 6-digit code from your authenticator app.",
         need_code: true,
       });
-    if (!verifyTotp(u.totp_secret, req.body.code))
+    if (!verifyTotp(u.totp_secret, req.body.code)) {
+      recordStaffSignIn(u.id, u.email, false, device);
       return res
         .status(401)
         .json({ error: "The code is not correct.", need_code: true });
+    }
   }
   run("DELETE FROM login_attempts WHERE ip_hash=?", key);
-  insert("login_events", {
-    user_id: u.id,
-    email: u.email,
-    success: 1,
-    device,
-    created_at: now(),
-  });
-  run(
-    "DELETE FROM login_events WHERE id NOT IN (SELECT id FROM login_events ORDER BY id DESC LIMIT 2000)",
-  );
+  clearStaffLogin(account?.key);
+  recordStaffSignIn(u.id, u.email, true, device);
   const token = randomBytes(32).toString("hex");
   run("DELETE FROM auth_sessions WHERE expires<?", Date.now());
   insert("auth_sessions", {
