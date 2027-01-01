@@ -23,6 +23,10 @@ Use [.env.example](.env.example) to discover supported configuration. Bootstrap 
 7. Perform approved acceptance checks for role scope, login/session behavior, Arabic RTL/mobile, replay and error handling, backup/restore, and the paired integration. Review privacy, security, accessibility and provider limits where needed before real records are processed.
 8. Obtain explicit owner release approval, then use an approved deployment procedure. Independently validate the running revision after deployment and stop if any check fails. Do not re-enable automatic deployment as a side effect.
 
+## Hosted outbound webhook boundaries
+
+Configure only an individually approved HTTPS receiver for each permitted event category. Hosted webhook delivery rejects private/special-purpose address literals and resolves all hostname answers before connecting to one validated public address, preserving TLS hostname verification. Mixed or invalid answers and redirects fail closed. Local installations may still use appropriately approved local receivers. This address policy is not a destination allowlist, control over an external receiver, or a network firewall. An operator must separately approve data categories and receiver ownership, protect the signing secret, and verify egress/network policy before release.
+
 ## Backup and recovery
 
 Authorized Director backup download creates a consistent SQLite copy without active authentication sessions; registry owner controls apply where relevant. The export does not sign out anyone in the source system. Restrict access to backups: they still contain confidential records and password hashes. For a raw offline copy or older backup, revoke all restored sessions before serving any traffic, as part of the isolated restore runbook. Store backups in restricted encrypted storage outside the checkout. For local backup by copying database files, stop the server first and preserve the data directory as a set. Verify backup age, retention and restore procedure against the approved operating environment rather than treating a current cloud snapshot as a backup policy.
