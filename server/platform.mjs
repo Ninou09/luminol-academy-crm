@@ -11,6 +11,10 @@ import {
  * fine-grained rights, record history, system status, API keys, webhooks.
  */
 import { createHash, createHmac, randomBytes } from "node:crypto";
+import {
+  hostedWebhookEndpointAllowed,
+  postHostedWebhook,
+} from "./hosted-webhook-network.mjs";
 import { statSync } from "node:fs";
 import {
   all,
@@ -841,18 +845,22 @@ function collectEvents() {
 async function deliver({ hook, body }) {
   let status;
   try {
-    const res = await fetch(hook.url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Luminol-Signature":
-          "sha256=" +
-          createHmac("sha256", hook.secret).update(body).digest("hex"),
-      },
-      body,
-      signal: AbortSignal.timeout(4000),
-    });
-    status = String(res.status);
+    const headers = {
+      "Content-Type": "application/json",
+      "X-Luminol-Signature":
+        "sha256=" +
+        createHmac("sha256", hook.secret).update(body).digest("hex"),
+    };
+    if (isHosted) status = await postHostedWebhook(hook.url, { headers, body });
+    else {
+      const res = await fetch(hook.url, {
+        method: "POST",
+        headers,
+        body,
+        signal: AbortSignal.timeout(4000),
+      });
+      status = String(res.status);
+    }
   } catch (e) {
     status = "error";
   }
@@ -2483,8 +2491,8 @@ export function installPlatform(app, h) {
       "Enter an address starting with https://",
     );
     must(
-      !isHosted || url.startsWith("https://"),
-      "The address must start with https://",
+      !isHosted || hostedWebhookEndpointAllowed(url),
+      "The hosted address must use a direct public HTTPS endpoint.",
     );
     const list = (req.body.events || []).filter(
       (e) => webhookEvents.includes(e) || e === "*",
