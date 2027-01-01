@@ -41,6 +41,24 @@ const json = (s, fallback) => {
     return fallback;
   }
 };
+const apiScopes = new Set([
+  "contacts:read",
+  "inquiries:read",
+  "inquiries:create",
+  "appointments:read",
+  "payments:read",
+]);
+const validApiScopes = (value) =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.length <= apiScopes.size &&
+  new Set(value).size === value.length &&
+  value.every((scope) => apiScopes.has(scope));
+function storedApiScopes(value) {
+  if (value === null) return null;
+  const scopes = json(value, []);
+  return validApiScopes(scopes) ? scopes : [];
+}
 const str = (v, max = 500) =>
   String(v ?? "")
     .trim()
@@ -1108,8 +1126,8 @@ export function platformState(u, ids, perms) {
     branches: all("SELECT * FROM branches ORDER BY name"),
     apiKeys: admin
       ? all(
-          "SELECT id, name, prefix, created_at, last_used_at, revoked_at FROM api_keys ORDER BY id DESC",
-        )
+          "SELECT id, name, prefix, created_at, last_used_at, revoked_at, scopes FROM api_keys ORDER BY id DESC",
+        ).map((key) => ({ ...key, scopes: storedApiScopes(key.scopes) }))
       : [],
     webhooks: admin
       ? all(
@@ -1319,7 +1337,7 @@ export function installPlatformPublic(app) {
   });
 
   // 13. REST API with a key: Authorization: Bearer lum_...
-  const apiAuth = (req, res, next) => {
+  const apiAuth = (scope) => (req, res, next) => {
     const given = String(req.headers.authorization || "").replace(
       /^Bearer\s+/i,
       "",
@@ -1332,6 +1350,11 @@ export function installPlatformPublic(app) {
       : null;
     if (!k)
       return res.status(401).json({ error: "A valid API key is required." });
+    const scopes = storedApiScopes(k.scopes);
+    if (scopes !== null && !scopes.includes(scope))
+      return res
+        .status(403)
+        .json({ error: "API key does not allow this operation." });
     run("UPDATE api_keys SET last_used_at=? WHERE id=?", now(), k.id);
     req.apiKey = k;
     next();
@@ -1350,33 +1373,34 @@ export function installPlatformPublic(app) {
   };
   app.get(
     "/api/v1/contacts",
-    apiAuth,
+    apiAuth("contacts:read"),
     list(
       "SELECT id, name, email, phone, language, consent, birth_date, created_at FROM contacts WHERE id>?",
     ),
   );
   app.get(
     "/api/v1/inquiries",
-    apiAuth,
+    apiAuth("inquiries:read"),
     list(
       "SELECT id, contact_id, program_id, owner_id, service_type, interest, stage, source, campaign, created_at, stage_at FROM opportunities WHERE id>?",
     ),
   );
   app.get(
     "/api/v1/appointments",
-    apiAuth,
+    apiAuth("appointments:read"),
     list(
       "SELECT id, kind, title, contact_id, staff_id, starts_at, ends_at, status, location, source, created_at FROM appointments WHERE id>?",
     ),
   );
   app.get(
     "/api/v1/payments",
-    apiAuth,
+    apiAuth("payments:read"),
     list(
       "SELECT * FROM (SELECT p.id, p.amount, p.method, p.reference, p.created_at, p.receipt_no, ch.contact_id, ch.label, ch.currency FROM payments p JOIN charges ch ON ch.id=p.charge_id) WHERE id>?",
     ),
   );
-  app.post("/api/v1/inquiries", apiAuth, (req, res, next) => {
+  const inquiryCreateAuth = apiAuth("inquiries:create");
+  app.post("/api/v1/inquiries", inquiryCreateAuth, (req, res, next) => {
     try {
       const b = req.body || {};
       const name = str(b.name, 100);
@@ -2460,8 +2484,11 @@ export function installPlatform(app, h) {
 
   // 13. API keys and webhooks
   write("/api/api-keys", ["admin"], (req) => {
+    const scopes = req.body.scopes;
+    must(validApiScopes(scopes), "Select valid API key permissions.");
     const key = "lum_" + randomBytes(24).toString("base64url");
     const id = insert("api_keys", {
+      scopes: JSON.stringify(scopes),
       name: text(req.body.name, "Name", 80),
       prefix: key.slice(0, 10),
       key_hash: hash(key),
