@@ -1344,6 +1344,11 @@ function FormDialog({ form, onClose }: { form: Row; onClose: () => void }) {
             </button>
           </div>
         ))}
+        {custom.length > 0 && (
+          <p className="form-hint">
+            {t("Mapped answers update only new contacts. Existing records keep their values; answers stay in inquiry notes for staff review.")}
+          </p>
+        )}
         <Button
           variant="small"
           icon={<Plus size={14} />}

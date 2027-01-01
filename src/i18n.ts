@@ -1935,6 +1935,10 @@ Object.assign(arabic, {
   Questions: "الأسئلة",
   Question: "السؤال",
   "Saved as": "يُحفظ كـ",
+  "Mapped answers update only new contacts. Existing records keep their values; answers stay in inquiry notes for staff review.":
+    "تُسجّل الإجابات المرتبطة في جهات الاتصال الجديدة فقط. تحتفظ السجلات الحالية بقيمها وتبقى الإجابات في ملاحظات الطلب لمراجعة الموظفين.",
+  "Select an existing contact custom field.":
+    "اختر حقلاً مخصصًا موجودًا لجهة الاتصال.",
   "Saved in the notes": "يُحفظ في الملاحظات",
   Interest: "الاهتمام",
   "Choices, separated by commas": "اختيارات مفصولة بفواصل",
