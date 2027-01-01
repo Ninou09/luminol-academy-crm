@@ -80,6 +80,47 @@ export function findContact(phone, email) {
   );
 }
 
+// Legacy partner intake may reuse a single consistent contact, but never a
+// phone suffix or a conflict between two unverified identity fields.
+function canonicalIntakePhone(value) {
+  const text = String(value ?? "").trim();
+  if (!text || text.length > 40 || !/^[+0-9 .()\-]+$/.test(text)) return null;
+  const compact = text.replace(/[ .()\-]/g, "");
+  if (!/^(?:\+|00)?[0-9]+$/.test(compact)) return null;
+  const digitsOnly = compact.replace(/\D/g, "");
+  if (
+    /^0[5-7][0-9]{8}$/.test(digitsOnly) &&
+    !compact.startsWith("+") &&
+    !compact.startsWith("00")
+  )
+    return `+213${digitsOnly.slice(1)}`;
+  const number = compact.startsWith("00") ? digitsOnly.slice(2) : digitsOnly;
+  if (!/^[0-9]{8,15}$/.test(number)) return null;
+  return compact.startsWith("+") ||
+    compact.startsWith("00") ||
+    /^213[5-7][0-9]{8}$/.test(number)
+    ? `+${number}`
+    : number;
+}
+function legacyIntakeContact(phone, email) {
+  const number = canonicalIntakePhone(phone);
+  const candidates = all("SELECT * FROM contacts").filter(
+    (c) =>
+      (email && c.email.trim().toLowerCase() === email) ||
+      (number && canonicalIntakePhone(c.phone) === number),
+  );
+  const conflict = () => fail("Contact details require staff review.", 409);
+  if (candidates.length > 1) conflict();
+  const contact = candidates[0];
+  if (!contact) return null;
+  if (
+    (email && contact.email && contact.email.trim().toLowerCase() !== email) ||
+    (phone && contact.phone && canonicalIntakePhone(contact.phone) !== number)
+  )
+    conflict();
+  return contact;
+}
+
 // Notifications -------------------------------------------------------------
 export function notify(userId, kind, text, contactId = null, link = "") {
   if (!userId) return;
@@ -1380,12 +1421,25 @@ export function installPlatformPublic(app) {
     try {
       const b = req.body || {};
       const name = str(b.name, 100);
-      const phone = str(b.phone, 40);
-      const email = str(b.email, 254).toLowerCase();
+      if (
+        (b.phone != null && typeof b.phone !== "string") ||
+        (b.email != null && typeof b.email !== "string")
+      )
+        fail("Enter a valid contact address.");
+      const phone = String(b.phone ?? "").trim();
+      const email = String(b.email ?? "")
+        .trim()
+        .toLowerCase();
+      if (
+        (phone && !canonicalIntakePhone(phone)) ||
+        (email &&
+          (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))
+      )
+        fail("Enter a valid contact address.");
       if (!name) fail("name is required.");
       if (!phone && !email) fail("phone or email is required.");
       const out = transaction(() => {
-        let c = findContact(phone, email);
+        let c = legacyIntakeContact(phone, email);
         if (!c) {
           const id = insert("contacts", {
             name,
