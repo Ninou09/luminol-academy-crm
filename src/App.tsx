@@ -212,6 +212,7 @@ export default function App() {
   }, [theme]);
   const [page, setPage] = useState("Overview"),
     [pageFilter, setPageFilter] = useState("");
+  const [settingsNavigation, setSettingsNavigation] = useState(0);
   const [modal, setModal] = useState<ModalData | null>(null),
     [contactView, setContactView] = useState<{
       id: number;
@@ -292,6 +293,8 @@ export default function App() {
   function go(name: string, filter = "") {
     setPage(name);
     setPageFilter(filter);
+    // Explicit links must still select their tab when the filter string is unchanged.
+    if (name === "Settings" && filter) setSettingsNavigation((n) => n + 1);
     setMobile(false);
     setPanel("");
   }
@@ -512,7 +515,7 @@ export default function App() {
     ),
     Payments: <Payments />,
     Reports: <Reports period={period} setPeriod={setPeriod} />,
-    Settings: <SettingsPage />,
+    Settings: <SettingsPage navigationRevision={settingsNavigation} />,
     "My tasks": <Tasks />,
     Attendance: <AttendancePage />,
     Campaigns: <CampaignsPage />,

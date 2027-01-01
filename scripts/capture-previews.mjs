@@ -541,6 +541,53 @@ try {
         `Settings cards fit 320px (${label})`,
       );
     }
+    // A repeated explicit My account shortcut must select that tab even when the
+    // previous navigation filter is already My account. This is especially
+    // important on mobile, where the direct link closes the navigation drawer.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await evaluate("document.querySelector('.mobile-menu').click(); true");
+      await waitFor(
+        () => evaluate("!!document.querySelector('.sidebar.is-open')"),
+        "open account navigation",
+      );
+      assert(
+        await evaluate(
+          "document.querySelector('.sidebar .user-link').click(); true",
+        ),
+      );
+      await waitFor(
+        () =>
+          evaluate(
+            `([...document.querySelectorAll('main [role=tab]')].find(b=>b.textContent.trim()==='حسابي')?.getAttribute('aria-selected'))==='true'`,
+          ),
+        `explicit account tab attempt ${attempt + 1}`,
+      );
+      assert(
+        await evaluate(
+          `(() => {const tab=[...document.querySelectorAll('main [role=tab]')].find(b=>b.textContent.trim()==='الفريق والصلاحيات');if(!tab)return false;tab.click();return true;})()`,
+        ),
+      );
+      await waitFor(
+        () =>
+          evaluate(
+            `([...document.querySelectorAll('main [role=tab]')].find(b=>b.textContent.trim()==='الفريق والصلاحيات')?.getAttribute('aria-selected'))==='true'`,
+          ),
+        "alternate settings tab",
+      );
+    }
+    console.log(
+      "SYNTHETIC fixture: repeated account shortcut selects its Settings tab",
+    );
+    // Restore the original Forms scenario for the viewport checks below.
+    assert(
+      await evaluate(
+        `(() => {const tab=[...document.querySelectorAll('main [role=tab]')].find(b=>b.textContent.trim()==='الاستمارات');if(!tab)return false;tab.click();return true;})()`,
+      ),
+    );
+    await waitFor(
+      () => evaluate("!!document.querySelector('.form-cards .form-card')"),
+      "restore original forms scenario",
+    );
     for (const [width, height] of [
       [360, 800],
       [430, 932],
