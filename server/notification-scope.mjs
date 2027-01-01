@@ -17,6 +17,26 @@ export function scopedNotifications(userId, contactIds) {
   );
 }
 
+// Match the contact authorization rule used by CRM messages. Apply it when
+// creating a notification, not only when reading it after a later assignment.
+export function scopedContactRecipients(contactId, roles) {
+  return all(
+    `SELECT u.id FROM users u
+      WHERE u.active=1 AND u.role IN (SELECT value FROM json_each(?))
+        AND EXISTS (SELECT 1 FROM contacts c WHERE c.id=?)
+        AND (u.role<>'instructor' OR EXISTS (
+          SELECT 1 FROM enrollments e JOIN cohorts h ON h.id=e.cohort_id
+          WHERE e.contact_id=? AND h.instructor_id=u.id
+        ) OR EXISTS (
+          SELECT 1 FROM appointments a WHERE a.contact_id=? AND a.staff_id=u.id
+        ))`,
+    JSON.stringify(roles),
+    contactId,
+    contactId,
+    contactId,
+  );
+}
+
 // Only active recipients authorized for the exact contact can receive previews.
 export function scopedMentionRecipients(
   users,

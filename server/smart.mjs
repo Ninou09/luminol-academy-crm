@@ -9,6 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { randomBytes } from "node:crypto";
 import { all, one, run, insert, transaction, audit, now } from "./db.mjs";
 import { helpArticles } from "./help.mjs";
+import { scopedContactRecipients } from "./notification-scope.mjs";
 import { freeSlots } from "./booking.mjs";
 import { sendWhatsApp, whatsappConfigured } from "./integrations.mjs";
 
@@ -888,20 +889,15 @@ export async function handleIncoming(contactId, text, messageId) {
         "UPDATE conversations SET urgent=1, status='New' WHERE contact_id=?",
         contactId,
       );
-      const name =
-        one("SELECT name FROM contacts WHERE id=?", contactId)?.name || "";
       const roles =
         r.intent === "urgent"
           ? ["admin", "manager", "instructor", "academic"]
           : ["admin", "manager", "admissions"];
-      for (const u of all(
-        `SELECT id FROM users WHERE active=1 AND role IN (${roles.map(() => "?").join(",")})`,
-        ...roles,
-      ))
+      for (const u of scopedContactRecipients(contactId, roles))
         insert("notifications", {
           user_id: u.id,
           kind: "urgent",
-          text: `${r.intent === "urgent" ? "URGENT" : "Réclamation"} — ${name} : ${text.slice(0, 120)}`,
+          text: `${r.intent === "urgent" ? "URGENT" : "Réclamation"} — ouvrez Messages dans le CRM pour consulter la conversation.`,
           contact_id: contactId,
           link: "Messages",
           created_at: now(),
@@ -911,11 +907,9 @@ export async function handleIncoming(contactId, text, messageId) {
   });
   // Severe distress: the referent specialist is warned on WhatsApp at once.
   if (r.intent === "urgent" && s.crisis_alert_phone && whatsappConfigured()) {
-    const name =
-      one("SELECT name FROM contacts WHERE id=?", contactId)?.name || "";
     await sendWhatsApp(
       s.crisis_alert_phone,
-      `URGENT Luminol — ${name} a écrit un message de détresse : « ${text.slice(0, 200)} ». Ouvrez Messages dans le CRM.`,
+      "URGENT Luminol — un message nécessite une intervention rapide. Ouvrez Messages dans le CRM sécurisé.",
     ).catch((e) => console.error("Crisis alert:", e?.message));
   }
   let reply = r.reply;
@@ -1008,7 +1002,18 @@ export function analyseFeedback(rows) {
 // Routes -------------------------------------------------------------------------
 export function installSmart(
   app,
-  { write, del, allow, must, text, integer, found, stateFor, drop },
+  {
+    write,
+    del,
+    allow,
+    must,
+    text,
+    integer,
+    found,
+    stateFor,
+    drop,
+    contactAccess,
+  },
 ) {
   const staff = [
     "admin",
@@ -1186,10 +1191,11 @@ export function installSmart(
     "/api/conversations/:contactId/suggestion",
     ["admin", "admissions", "academic", "instructor"],
     (req) => {
+      const contact = contactAccess(req.user, req.params.contactId);
       run(
         "UPDATE conversations SET suggestion='', urgent=CASE WHEN ? THEN 0 ELSE urgent END WHERE contact_id=?",
         req.body.clear_urgent ? 1 : 0,
-        integer(req.params.contactId, "Client"),
+        contact.id,
       );
       return { ok: true };
     },

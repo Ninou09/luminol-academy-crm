@@ -4661,6 +4661,7 @@ installSmart(app, {
   integer,
   found,
   drop,
+  contactAccess,
   stateFor: (u) => state(u),
 });
 app.post("/api/predictions/train", (req, res, next) => {
