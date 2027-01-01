@@ -1621,7 +1621,15 @@ write("/api/payments", ["admin", "finance", "admissions"], (req) => {
     must(ch, "Charge not found.", 404);
   }
   must(amount <= ch.balance, "Payment exceeds the outstanding balance.", 409);
-  const year = now().slice(0, 4);
+  // A payment imported from a bank statement keeps the statement date.
+  // Its printed receipt year is derived from that same stored timestamp.
+  const recordedAt = now();
+  const createdAt =
+    req.body.paid_on &&
+    date(req.body.paid_on, "Payment date") <= recordedAt.slice(0, 10)
+      ? `${req.body.paid_on}T12:00:00.000Z`
+      : recordedAt;
+  const year = createdAt.slice(0, 4);
   const id = insert("payments", {
     receipt_no: one(
       "SELECT MAX(COALESCE(MAX(receipt_no),0), COUNT(*))+1 n FROM payments WHERE substr(created_at,1,4)=?",
@@ -1631,12 +1639,7 @@ write("/api/payments", ["admin", "finance", "admissions"], (req) => {
     amount,
     method,
     reference: text(req.body.reference || "", "Reference", 100, false),
-    // A payment imported from a bank statement keeps the statement date.
-    created_at:
-      req.body.paid_on &&
-      date(req.body.paid_on, "Payment date") <= now().slice(0, 10)
-        ? `${req.body.paid_on}T12:00:00.000Z`
-        : now(),
+    created_at: createdAt,
     user_id: req.user.id,
   });
   audit(
