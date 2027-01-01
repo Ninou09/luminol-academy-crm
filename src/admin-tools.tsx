@@ -1846,9 +1846,17 @@ export function StatusPanel() {
 }
 
 // 13. API keys and webhooks --------------------------------------------------
+const apiScopeLabels: Record<string, string> = {
+  "contacts:read": "Read contacts",
+  "inquiries:read": "Read inquiries",
+  "inquiries:create": "Create inquiries",
+  "appointments:read": "Read appointments",
+  "payments:read": "Read payments",
+};
 export function ApiPanel() {
   const { data, t, date, perform, toast } = useApp();
   const [name, setName] = useState("");
+  const [scopes, setScopes] = useState<string[]>([]);
   const [shown, setShown] = useState("");
   const [url, setUrl] = useState("");
   const [events, setEvents] = useState<string[]>(["inquiry.created"]);
@@ -1856,16 +1864,18 @@ export function ApiPanel() {
     <div className="settings-stack">
       <Panel
         title="API keys"
-        subtitle="For your website, n8n or Zapier: read clients, requests, appointments and payments, and send new requests."
+        subtitle="Choose only the API operations this integration needs."
       >
         <form
           className="inline-form"
           onSubmit={async (e) => {
             e.preventDefault();
             try {
-              const r = await perform("/api-keys", { name });
+              if (!scopes.length) return;
+              const r = await perform("/api-keys", { name, scopes });
               setShown(r.key);
               setName("");
+              setScopes([]);
             } catch (err: any) {
               toast(err.message);
             }
@@ -1880,7 +1890,38 @@ export function ApiPanel() {
               placeholder={t("Website")}
             />
           </label>
-          <Button variant="primary" type="submit" icon={<KeyRound size={15} />}>
+          <fieldset
+            className="flow-step"
+            style={{ flex: "1 0 100%", minWidth: 0 }}
+          >
+            <legend>{t("API key permissions")}</legend>
+            {Object.entries(apiScopeLabels).map(([scope, label]) => (
+              <label
+                key={scope}
+                className="check-field"
+                style={{ minHeight: 44, alignItems: "center" }}
+              >
+                <input
+                  type="checkbox"
+                  checked={scopes.includes(scope)}
+                  onChange={(e) =>
+                    setScopes((old) =>
+                      e.target.checked
+                        ? [...old, scope]
+                        : old.filter((item) => item !== scope),
+                    )
+                  }
+                />
+                <span>{t(label)}</span>
+              </label>
+            ))}
+          </fieldset>
+          <Button
+            variant="primary"
+            type="submit"
+            disabled={!scopes.length}
+            icon={<KeyRound size={15} />}
+          >
             {t("Create a key")}
           </Button>
         </form>
@@ -1911,6 +1952,19 @@ export function ApiPanel() {
                     ? ` · ${t("last used")} ${date(k.last_used_at)}`
                     : ""}
                   {k.revoked_at ? ` · ${t("revoked")}` : ""}
+                </small>
+                <small>
+                  {k.scopes === null
+                    ? t(
+                        "Legacy key: all API operations. Rotate to a limited key.",
+                      )
+                    : Array.isArray(k.scopes) && k.scopes.length
+                      ? k.scopes
+                          .map((scope: string) =>
+                            t(apiScopeLabels[scope] || scope),
+                          )
+                          .join(" · ")
+                      : t("No API operations allowed")}
                 </small>
               </div>
               {!k.revoked_at && (

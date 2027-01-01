@@ -546,7 +546,12 @@ test("system status, API keys and outgoing webhooks", async () => {
     events: ["inquiry.created", "payment.received"],
   });
   assert.match(w.json.secret, /^whsec_/);
-  const key = (await request("/api-keys", { name: "Site web" })).json.key;
+  const key = (
+    await request("/api-keys", {
+      name: "Site web",
+      scopes: ["contacts:read", "inquiries:create"],
+    })
+  ).json.key;
   assert.match(key, /^lum_/);
   const api = (path, init = {}) =>
     fetch(base + "/api/v1" + path, {

@@ -1961,6 +1961,19 @@ Object.assign(arabic, {
   "Last scenario run": "آخر تشغيل للسيناريوهات",
   "Database version": "إصدار قاعدة البيانات",
   "What is it for?": "لأي غرض؟",
+  "Choose only the API operations this integration needs.":
+    "اختر فقط عمليات API التي يحتاجها هذا التكامل.",
+  "API key permissions": "صلاحيات مفتاح API",
+  "Read contacts": "قراءة جهات الاتصال",
+  "Read inquiries": "قراءة الطلبات",
+  "Create inquiries": "إنشاء الطلبات",
+  "Read appointments": "قراءة المواعيد",
+  "Read payments": "قراءة الدفعات",
+  "Legacy key: all API operations. Rotate to a limited key.":
+    "مفتاح قديم: جميع عمليات API. استبدله بمفتاح محدود الصلاحيات.",
+  "No API operations allowed": "لا توجد عمليات API مسموح بها",
+  "Select valid API key permissions.": "اختر صلاحيات صالحة لمفتاح API.",
+  "API key does not allow this operation.": "لا يسمح مفتاح API بهذه العملية.",
   "Create a key": "إنشاء مفتاح",
   "Copy this key now: it will not be shown again.":
     "انسخ هذا المفتاح الآن: لن يظهر مرة أخرى.",

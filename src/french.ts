@@ -2153,6 +2153,21 @@ Object.assign(french, {
   "Last scenario run": "Dernier scénario lancé",
   "Database version": "Version de la base",
   "What is it for?": "À quoi sert-elle ?",
+  "Choose only the API operations this integration needs.":
+    "Choisissez uniquement les opérations API nécessaires à cette intégration.",
+  "API key permissions": "Autorisations de la clé API",
+  "Read contacts": "Lire les contacts",
+  "Read inquiries": "Lire les demandes",
+  "Create inquiries": "Créer des demandes",
+  "Read appointments": "Lire les rendez-vous",
+  "Read payments": "Lire les paiements",
+  "Legacy key: all API operations. Rotate to a limited key.":
+    "Ancienne clé : toutes les opérations API. Remplacez-la par une clé limitée.",
+  "No API operations allowed": "Aucune opération API autorisée",
+  "Select valid API key permissions.":
+    "Sélectionnez des autorisations de clé API valides.",
+  "API key does not allow this operation.":
+    "Cette clé API n’autorise pas cette opération.",
   "Create a key": "Créer une clé",
   "Copy this key now: it will not be shown again.":
     "Copiez cette clé maintenant : elle ne sera plus affichée.",
