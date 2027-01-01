@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useApp } from "./context";
 import { api } from "./types";
+import { parseReceipt } from "./receipt-text";
 import { Badge, Button, Dialog, Empty, PageHead, Panel } from "./ui";
 type Row = Record<string, any>;
 
@@ -927,123 +928,67 @@ export const intentTone: Record<string, string> = {
 
 // Receipt photo → payment -------------------------------------------------------------
 /** Reads amount, date and reference written on a receipt (free text after OCR). */
-export function parseReceipt(text: string) {
-  const clean = text.replace(/\s+/g, " ");
-  const amounts = [
-    ...clean.matchAll(
-      /(\d{1,3}(?:[ . ]\d{3})+|\d{3,7})(?:[,.](\d{2}))?\s*(?:DA|DZD|دج|د\.ج)/gi,
-    ),
-  ].map((m) => Number(m[1].replace(/[ . ]/g, "")));
-  const fallback = [
-    ...clean.matchAll(
-      /(?:montant|total|somme|amount|المبلغ)\D{0,12}(\d[\d .]{2,10})/gi,
-    ),
-  ].map((m) => Number(m[1].replace(/[ .]/g, "")));
-  const list = (amounts.length ? amounts : fallback).filter(
-    (n) => n >= 100 && n < 10000000,
-  );
-  const d =
-    clean.match(/(\d{2})[/.-](\d{2})[/.-](\d{4})/) ||
-    clean.match(/(\d{4})-(\d{2})-(\d{2})/);
-  let date = null as string | null;
-  if (d)
-    date =
-      d[1].length === 4 ? `${d[1]}-${d[2]}-${d[3]}` : `${d[3]}-${d[2]}-${d[1]}`;
-  const ref = clean.match(
-    /(?:r[ée]f(?:[ée]rence)?|transaction|n[°o]|ID)\s*[:#]?\s*([A-Z0-9-]{5,})/i,
-  );
-  return {
-    amount: list.length ? Math.max(...list) : null,
-    date,
-    reference: ref ? ref[1] : null,
-  };
-}
-declare global {
-  interface Window {
-    Tesseract?: any;
-  }
-}
-function loadOcr(): Promise<any> {
-  if (window.Tesseract) return Promise.resolve(window.Tesseract);
-  return new Promise((ok, fail) => {
-    const s = document.createElement("script");
-    s.src =
-      "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
-    s.onload = () => ok(window.Tesseract);
-    s.onerror = () =>
-      fail(
-        new Error(
-          "The free reader could not be loaded. Check the internet connection.",
-        ),
-      );
-    document.head.appendChild(s);
-  });
-}
 export function ReceiptScanButton() {
   const { data, t, open, toast } = useApp();
-  const [busy, setBusy] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-  async function read(file: File) {
-    const url = await new Promise<string>((ok) => {
-      const r = new FileReader();
-      r.onload = () => ok(String(r.result));
-      r.readAsDataURL(file);
+  const [shown, setShown] = useState(false);
+  const [text, setText] = useState("");
+  const title = t("Prefill from receipt text");
+  function close() {
+    setText("");
+    setShown(false);
+  }
+  function review() {
+    const found = parseReceipt(text);
+    close();
+    if (found.amount === null) toast(t("No amount found: type it by hand."));
+    open({
+      type: "payment",
+      extra: {
+        amount: found.amount === null ? "" : String(found.amount),
+        reference: found.reference || "",
+        paid_on:
+          found.date && found.date <= data.today ? found.date : undefined,
+        method: "CCP / BaridiMob",
+      },
     });
-    setBusy(t("Reading the receipt…"));
-    try {
-      let found: Row | null = null;
-      if (data.integrations?.ai) {
-        try {
-          found = await api("/ai/receipt", { image: url });
-        } catch {
-          found = null;
-        }
-      }
-      if (!found || found.amount == null) {
-        const T = await loadOcr();
-        const r = await T.recognize(url, "fra+ara");
-        found = parseReceipt(r.data.text || "");
-      }
-      if (!found || found.amount == null)
-        toast(t("No amount found: type it by hand."));
-      open({
-        type: "payment",
-        extra: {
-          amount: found?.amount != null ? String(found.amount) : "",
-          reference: found?.reference || "",
-          paid_on:
-            found?.date && found.date <= data.today ? found.date : undefined,
-          payer: found?.payer || "",
-          method: "CCP / BaridiMob",
-        },
-      });
-    } catch (e: any) {
-      toast(e.message);
-    } finally {
-      setBusy("");
-    }
   }
   return (
     <>
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) read(f);
-          e.target.value = "";
-        }}
-      />
-      <Button
-        icon={<ScanLine size={16} />}
-        disabled={!!busy}
-        onClick={() => input.current?.click()}
-      >
-        {busy || t("Scan a receipt")}
+      <Button icon={<ScanLine size={16} />} onClick={() => setShown(true)}>
+        {title}
       </Button>
+      {shown && (
+        <Dialog title={title} onClose={close}>
+          <div className="form-body">
+            <p className="form-hint">
+              {t(
+                "Photo recognition is disabled to protect private receipts. Paste only the amount, date and reference here. The text is processed on this device.",
+              )}
+            </p>
+            <label className="field">
+              <span>{t("Receipt text")}</span>
+              <textarea
+                rows={5}
+                dir="auto"
+                maxLength={4000}
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+              />
+            </label>
+            <p className="form-hint">
+              {t(
+                "Verify all suggested fields against the original receipt before recording payment.",
+              )}
+            </p>
+          </div>
+          <div className="dialog-footer">
+            <Button onClick={close}>{t("Cancel")}</Button>
+            <Button variant="primary" disabled={!text.trim()} onClick={review}>
+              {t("Review payment")}
+            </Button>
+          </div>
+        </Dialog>
+      )}
     </>
   );
 }
@@ -1123,7 +1068,7 @@ const tours: Record<string, [string, string, string][]> = {
     [
       "Payments",
       "Payments",
-      "Record a payment and print the receipt. “Scan a receipt” reads a CCP photo.",
+      "Record a payment and print the receipt. Paste receipt text to suggest fields locally.",
     ],
   ],
   teacher: [
