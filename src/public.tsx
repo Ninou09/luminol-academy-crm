@@ -806,8 +806,6 @@ export function PublicChatPage() {
     "We could not confirm your callback request. You can retry the same request or contact the academy.";
   const validToken = (v: unknown): v is string =>
     typeof v === "string" && /^[A-Za-z0-9_-]{24}$/.test(v);
-  const validId = (v: unknown) =>
-    typeof v === "number" && Number.isSafeInteger(v) && v > 0;
   useEffect(() => {
     let active = true;
     api("/public/bot/info")
@@ -894,8 +892,7 @@ export function PublicChatPage() {
       if (
         r?.done !== true ||
         r.token !== body.token ||
-        !validId(r.intake_id) ||
-        !validId(r.task_id) ||
+        r.saved !== true ||
         typeof r.reply !== "string" ||
         !r.reply.trim()
       )

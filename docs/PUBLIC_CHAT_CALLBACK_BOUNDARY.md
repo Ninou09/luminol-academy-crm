@@ -12,7 +12,10 @@ a transcript field. Existing historical records are not modified.
 The callback requires a current server-issued chat session (one-hour validity
 from creation) and explicit consent. One opaque session-derived external
 reference and a canonical fingerprint make an identical retry return the
-same intake/task receipt. Changed data, a legacy session that already attached
+same internally verified intake/task receipt. The public response exposes only
+the existing opaque session token, a reply and explicit `done: true, saved: true`;
+internal intake/task identifiers remain available only to authorized staff.
+Changed data, a legacy session that already attached
 a contact, or a missing original task fail closed; no automatic second write.
 The public chat browser retains an unconfirmed question or frozen callback
 draft only in memory, does not report success until the exact response

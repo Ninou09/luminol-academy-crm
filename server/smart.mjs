@@ -1290,7 +1290,9 @@ export function installPublicBot(app) {
         Object.hasOwn(b, key),
       );
       if (callback) {
-        const receipt = queuePublicChatCallback(session, b, lang);
+        // The helper verifies the durable inquiry and review task before
+        // returning. Do not expose either internal identifier to the visitor.
+        queuePublicChatCallback(session, b, lang);
         return res.json({
           token: session.token,
           reply:
@@ -1300,7 +1302,7 @@ export function installPublicBot(app) {
                 ? "Your callback request has been recorded for the academy team to review."
                 : "Votre demande de rappel a été enregistrée pour examen par l’équipe.",
           done: true,
-          ...receipt,
+          saved: true,
         });
       }
       if (!isPublicChatSessionCurrent(session)) {

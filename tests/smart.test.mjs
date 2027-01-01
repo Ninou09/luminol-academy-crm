@@ -230,17 +230,25 @@ test("website chat: answers, then captures a reply-only callback for staff revie
   });
   assert.equal(r2.status, 200);
   assert.equal(r2.json.done, true);
-  assert.ok(Number.isInteger(r2.json.intake_id) && r2.json.intake_id > 0);
-  assert.ok(Number.isInteger(r2.json.task_id) && r2.json.task_id > 0);
+  assert.equal(r2.json.saved, true);
+  assert.equal(r2.json.token, r1.json.token);
+  assert.deepEqual(Object.keys(r2.json).sort(), [
+    "done",
+    "reply",
+    "saved",
+    "token",
+  ]);
   const s = await state();
-  const incoming = s.incoming.find((x) => x.id === r2.json.intake_id);
+  const matches = s.incoming.filter((x) => x.name === "Synthetic chat visitor");
+  assert.equal(matches.length, 1);
+  const incoming = matches[0];
   assert.equal(incoming.name, "Synthetic chat visitor");
   assert.equal(incoming.contract_version, 2);
   assert.equal(incoming.consent_scope, "ENQUIRY_REPLY_ONLY");
   assert.equal(incoming.preferred_contact, "PHONE");
   assert.equal(incoming.status, "Pending");
   assert.ok(
-    s.tasks.some((t) => t.id === r2.json.task_id && t.contact_id === null),
+    s.tasks.some((t) => t.id === incoming.task_id && t.contact_id === null),
   );
   assert.ok(!s.contacts.some((x) => x.name === "Synthetic chat visitor"));
 });
@@ -307,9 +315,14 @@ test("website chat callback replay does not attach an unverified visitor to an e
     `synthetic directly associated opportunities=${addedOpp}; tasks=${addedTasks}; transcript retained=${JSON.stringify(observed).includes("SYNTHETIC TRANSCRIPT MUST NOT BE STORED")}`,
   );
   assert.equal(addedTasks, 0);
-  assert.ok(responses[0].json.intake_id > 0 && responses[0].json.task_id > 0);
-  assert.equal(responses[0].json.intake_id, responses[1].json.intake_id);
-  assert.equal(responses[0].json.task_id, responses[1].json.task_id);
+  assert.deepEqual(responses[0].json, responses[1].json);
+  assert.equal(responses[0].json.saved, true);
+  assert.deepEqual(Object.keys(responses[0].json).sort(), [
+    "done",
+    "reply",
+    "saved",
+    "token",
+  ]);
   assert.equal(
     (await send({ ...body, name: "Synthetic changed caller" })).status,
     409,
@@ -319,6 +332,12 @@ test("website chat callback replay does not attach an unverified visitor to an e
     (x) => x.name === "Synthetic unverified caller",
   );
   assert.equal(pending.length, 1);
+  assert.equal(
+    after.tasks.filter(
+      (t) => t.id === pending[0].task_id && t.contact_id === null,
+    ).length,
+    1,
+  );
   assert.ok(pending[0].candidate_contact_ids.includes(created.json.id));
   assert.equal(
     after.opportunities.filter((x) => x.contact_id === created.json.id).length,
