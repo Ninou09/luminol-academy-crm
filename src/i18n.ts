@@ -2056,6 +2056,10 @@ Object.assign(arabic, {
   "AI assistant (Claude)": "المساعد الذكي (Claude)",
   "Push notifications on the phone": "إشعارات على الهاتف",
   "Create a new link (the old one stops)": "إنشاء رابط جديد (يتوقف القديم)",
+  "Keep this private calendar link only in approved calendar apps. Anyone with the link can read your schedule and meeting links.":
+    "احتفظ برابط التقويم الخاص هذا في تطبيقات التقويم المعتمدة فقط. يمكن لأي شخص لديه الرابط قراءة جدولك وروابط الاجتماعات.",
+  "The meeting link must be a valid HTTPS URL without credentials or spaces.":
+    "يجب أن يكون رابط الاجتماع عنوان HTTPS صالحًا دون بيانات اعتماد أو مسافات.",
   "Create my calendar link": "إنشاء رابط تقويمي",
   "late payment(s)": "دفعة متأخرة",
   "No appointment today.": "لا مواعيد اليوم.",

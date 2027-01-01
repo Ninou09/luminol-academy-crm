@@ -2104,6 +2104,11 @@ export function CalendarFeedPanel() {
         )}
         <p className="form-hint">
           {t(
+            "Keep this private calendar link only in approved calendar apps. Anyone with the link can read your schedule and meeting links.",
+          )}
+        </p>
+        <p className="form-hint">
+          {t(
             "Two-way sync (busy times from Google blocking the CRM) needs a Google Cloud project; see the list of what to do.",
           )}
         </p>

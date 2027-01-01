@@ -11,6 +11,11 @@ import {
  * fine-grained rights, record history, system status, API keys, webhooks.
  */
 import { createHash, createHmac, randomBytes } from "node:crypto";
+import {
+  calendarDocument,
+  escapeCalendarText,
+  safeMeetingUrl,
+} from "./calendar-ics.mjs";
 import { statSync } from "node:fs";
 import {
   all,
@@ -1257,6 +1262,9 @@ export function installPlatformPublic(app) {
 
   // 8. Calendar feed: subscribe once in Google Calendar or on the phone.
   app.get("/api/public/calendar/:token", (req, res, next) => {
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
     try {
       const token = str(req.params.token, 100).replace(/\.ics$/, "");
       const u = token
@@ -1267,30 +1275,24 @@ export function installPlatformPublic(app) {
         : null;
       if (!u) fail("Unknown calendar.", 404);
       const from = iso(Date.now() - 30 * day);
-      const esc = (s) =>
-        String(s || "")
-          .replace(/[\\;,]/g, (m) => "\\" + m)
-          .replace(/\n/g, "\\n");
       const stamp = (s) => s.replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
       const items = [
         ...all(
-          `SELECT a.id, a.title, a.starts_at, a.ends_at, a.location, a.meeting_url, c.name FROM appointments a
-           LEFT JOIN contacts c ON c.id=a.contact_id WHERE a.staff_id=? AND a.starts_at>? AND a.status IN ('Scheduled','Pending','Done')`,
+          `SELECT a.id, a.title, a.starts_at, a.ends_at, a.location, a.meeting_url FROM appointments a
+           WHERE a.staff_id=? AND a.starts_at>? AND a.status IN ('Scheduled','Pending','Done')`,
           u.id,
           from,
         ).map((a) => ({
           uid: `appt-${a.id}`,
-          title: `${a.title}${a.name ? " — " + a.name.split(" ")[0] : ""}`,
           ...a,
         })),
         ...all(
-          `SELECT s.id, s.title, s.starts_at, s.ends_at, s.room location, h.name FROM sessions s JOIN cohorts h ON h.id=s.cohort_id
+          `SELECT s.id, s.title, s.starts_at, s.ends_at, s.room location FROM sessions s JOIN cohorts h ON h.id=s.cohort_id
            WHERE h.instructor_id=? AND s.starts_at>? AND s.status='Scheduled'`,
           u.id,
           from,
         ).map((s) => ({
           uid: `session-${s.id}`,
-          title: `${s.name} — ${s.title}`,
           ...s,
         })),
       ];
@@ -1298,21 +1300,21 @@ export function installPlatformPublic(app) {
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
         "PRODID:-//Luminol Academy//CRM//FR",
-        `X-WR-CALNAME:${esc(settings().academy)} — ${esc(u.name)}`,
+        `X-WR-CALNAME:${escapeCalendarText(settings().academy)} — ${escapeCalendarText(u.name)}`,
         ...items.flatMap((x) => [
           "BEGIN:VEVENT",
           `UID:${x.uid}@luminol`,
           `DTSTAMP:${stamp(now())}`,
           `DTSTART:${stamp(new Date(x.starts_at).toISOString())}`,
           `DTEND:${stamp(new Date(x.ends_at).toISOString())}`,
-          `SUMMARY:${esc(x.title)}`,
-          ...(x.location ? [`LOCATION:${esc(x.location)}`] : []),
-          ...(x.meeting_url ? [`URL:${x.meeting_url}`] : []),
+          `SUMMARY:${escapeCalendarText(x.title)}`,
+          ...(x.location ? [`LOCATION:${escapeCalendarText(x.location)}`] : []),
+          ...(safeMeetingUrl(x.meeting_url) ? [`URL:${x.meeting_url}`] : []),
           "END:VEVENT",
         ]),
         "END:VCALENDAR",
       ];
-      res.type("text/calendar; charset=utf-8").send(lines.join("\r\n"));
+      res.type("text/calendar; charset=utf-8").send(calendarDocument(lines));
     } catch (e) {
       next(e);
     }
