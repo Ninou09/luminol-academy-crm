@@ -16,6 +16,12 @@ import {
 } from "./portal-registration-registry.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import {
+  validDocumentName,
+  decodeDocumentBytes,
+  matchesDocumentMime,
+  safeDocumentAttachment,
+} from "./document-file.mjs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
@@ -2099,14 +2105,20 @@ write("/api/documents", ["admin", "admissions", "academic"], (req) => {
     "Use PDF, PNG, JPEG, or plain text.",
   );
   must(
-    typeof req.body.base64 === "string" &&
-      /^[A-Za-z0-9+/]*={0,2}$/.test(req.body.base64),
-    "Invalid file encoding.",
+    validDocumentName(name, mime),
+    "Use a safe filename with the correct file extension.",
   );
-  const bytes = Buffer.from(req.body.base64, "base64");
+  const bytes = decodeDocumentBytes(
+    req.body.base64,
+    (isHosted ? 3 : 4) * 1024 * 1024,
+  );
   must(
-    bytes.length > 0 && bytes.length <= (isHosted ? 3 : 4) * 1024 * 1024,
-    `Files must be between 1 byte and ${isHosted ? 3 : 4} MB.`,
+    bytes,
+    `Invalid file encoding or size. Files must be between 1 byte and ${isHosted ? 3 : 4} MB.`,
+  );
+  must(
+    matchesDocumentMime(bytes, mime),
+    "File content does not match the permitted file type.",
   );
   const id = insert("documents", {
     contact_id: c.id,
@@ -2117,7 +2129,7 @@ write("/api/documents", ["admin", "admissions", "academic"], (req) => {
     user_id: req.user.id,
     created_at: now(),
   });
-  audit(req.user.id, c.id, `Document uploaded: ${name}.`, "document");
+  audit(req.user.id, c.id, `Document #${id} uploaded.`, "document");
   return { id };
 });
 app.get("/api/documents/:id", (req, res, next) => {
@@ -2128,11 +2140,10 @@ app.get("/api/documents/:id", (req, res, next) => {
     );
     must(d, "Document not found.", 404);
     contactAccess(req.user, d.contact_id);
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename="${d.name.replace(/[^\w. -]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(d.name)}`,
-    );
-    res.type(d.mime).send(Buffer.from(d.bytes));
+    const bytes = Buffer.from(d.bytes);
+    const attachment = safeDocumentAttachment(d, bytes);
+    res.setHeader("Content-Disposition", attachment.disposition);
+    res.type(attachment.mime).send(bytes);
   } catch (e) {
     next(e);
   }
