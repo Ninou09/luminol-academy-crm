@@ -3,6 +3,7 @@ import { inquiryReviewQueue } from "./n8n-intake.mjs";
 import {
   scopedNotifications,
   scopedMentionRecipients,
+  scopedContactRecipients,
 } from "./notification-scope.mjs";
 /**
  * Platform tools: inbox, automation builder, custom fields, tags, segments,
@@ -93,13 +94,6 @@ export function notify(userId, kind, text, contactId = null, link = "") {
     read_at: null,
   });
 }
-function notifyRoles(roles, kind, text, contactId = null, link = "") {
-  for (const u of all(
-    `SELECT id FROM users WHERE active=1 AND role IN (${roles.map(() => "?").join(",")})`,
-    ...roles,
-  ))
-    notify(u.id, kind, text, contactId, link);
-}
 
 // 1. Inbox ------------------------------------------------------------------
 function touchConversation(contactId, status) {
@@ -177,9 +171,25 @@ export function logIncoming(from, body, profileName = "", externalId = "") {
   });
   if (conv?.status === "Resolved")
     run("UPDATE conversations SET status='New' WHERE contact_id=?", contact.id);
-  const text = `${contact.name} : ${str(body, 120)}`;
-  if (conv?.assignee_id) notify(conv.assignee_id, "message", text, contact.id);
-  else notifyRoles(["admissions", "manager"], "message", text, contact.id);
+  // Notifications can appear outside the conversation. Preserve the private
+  // body in the inbox and link to it instead of copying it into previews.
+  const text = "Nouveau message — ouvrez Messages dans le CRM.";
+  const recipients = scopedContactRecipients(contact.id, [
+    "admin",
+    "admissions",
+    "academic",
+    "instructor",
+    "finance",
+    "manager",
+  ]);
+  if (conv?.assignee_id && recipients.some((u) => u.id === conv.assignee_id))
+    notify(conv.assignee_id, "message", text, contact.id, "Messages");
+  else
+    for (const u of scopedContactRecipients(contact.id, [
+      "admissions",
+      "manager",
+    ]))
+      notify(u.id, "message", text, contact.id, "Messages");
   return { contactId: contact.id, messageId };
 }
 
@@ -1527,8 +1537,14 @@ export function installPlatform(app, h) {
     staff,
     (req) => {
       const c = contactAccess(req.user, req.params.contactId);
-      touchConversation(c.id);
       const b = req.body;
+      const to = b.assignee_id ? integer(b.assignee_id, "Staff member") : null;
+      if (b.assignee_id !== undefined && to) {
+        const assignee = found("users", to, "Staff member");
+        must(assignee.active, "Staff member is not active.", 403);
+        contactAccess(assignee, c.id);
+      }
+      touchConversation(c.id);
       if (b.status) {
         must(["New", "Open", "Resolved"].includes(b.status), "Unknown status.");
         run(
@@ -1538,9 +1554,6 @@ export function installPlatform(app, h) {
         );
       }
       if (b.assignee_id !== undefined) {
-        const to = b.assignee_id
-          ? integer(b.assignee_id, "Staff member")
-          : null;
         run(
           "UPDATE conversations SET assignee_id=? WHERE contact_id=?",
           to,
@@ -1550,7 +1563,7 @@ export function installPlatform(app, h) {
           notify(
             to,
             "message",
-            `${req.user.name} vous a confié la conversation avec ${c.name}.`,
+            "Une conversation vous a été attribuée — ouvrez Messages dans le CRM.",
             c.id,
             "Messages",
           );
