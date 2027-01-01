@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm, readdir, readFile, writeFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
@@ -980,6 +980,28 @@ test(
       confirm: true,
     });
     assert.equal(linked.status, 200);
+    // Add only synthetic bearer credentials directly to the disposable source.
+    // Export must remove these access capabilities from the copy, not the source.
+    const resetToken = randomBytes(32).toString("hex");
+    const botToken = randomBytes(32).toString("hex");
+    const original = new DatabaseSync(join(folder, "source.sqlite"));
+    try {
+      original
+        .prepare(
+          "INSERT INTO password_resets (token_hash,user_id,expires,used) VALUES (?,1,?,0)",
+        )
+        .run(
+          createHash("sha256").update(resetToken).digest("hex"),
+          Date.now() + 600000,
+        );
+      original
+        .prepare(
+          "INSERT INTO bot_sessions (token,contact_id,lang,created_at) VALUES (?,?,'fr',?)",
+        )
+        .run(botToken, contact.id, new Date().toISOString());
+    } finally {
+      original.close();
+    }
     const expected = (await ownerRequest(ownerRoute)).data;
     const exported = await live.request("/api/admin/backup", {
       cookie: live.owner,
@@ -997,10 +1019,16 @@ test(
         "ok",
       );
       assert.deepEqual(copy.prepare("PRAGMA foreign_key_check").all(), []);
-      assert.equal(
-        copy.prepare("SELECT COUNT(*) AS n FROM auth_sessions").get().n,
-        0,
-        "backups must not revive previously issued sessions",
+      assert.deepEqual(
+        {
+          login: copy.prepare("SELECT COUNT(*) AS n FROM auth_sessions").get()
+            .n,
+          reset: copy.prepare("SELECT COUNT(*) AS n FROM password_resets").get()
+            .n,
+          chat: copy.prepare("SELECT COUNT(*) AS n FROM bot_sessions").get().n,
+        },
+        { login: 0, reset: 0, chat: 0 },
+        "backup must not revive copied access credentials",
       );
     } finally {
       copy.close();
@@ -1010,6 +1038,23 @@ test(
       200,
       "export must not log out the live account",
     );
+    const sourceAfterExport = new DatabaseSync(join(folder, "source.sqlite"));
+    try {
+      assert.equal(
+        sourceAfterExport
+          .prepare("SELECT COUNT(*) AS n FROM password_resets WHERE used=0")
+          .get().n,
+        1,
+      );
+      assert.equal(
+        sourceAfterExport
+          .prepare("SELECT COUNT(*) AS n FROM bot_sessions WHERE token=?")
+          .get(botToken).n,
+        1,
+      );
+    } finally {
+      sourceAfterExport.close();
+    }
     const restored = await start(t, true, {
       database: backupPath,
       password: live.password,
@@ -1017,6 +1062,17 @@ test(
     assert.equal(
       (await restored.request("/api/state", { cookie: live.owner })).status,
       401,
+    );
+    assert.equal(
+      (
+        await restored.request("/api/password/reset", {
+          body: {
+            token: resetToken,
+            password: randomBytes(24).toString("base64url"),
+          },
+        })
+      ).status,
+      400,
     );
     assert.deepEqual(
       (await restored.request(ownerRoute, { cookie: restored.owner })).data,
