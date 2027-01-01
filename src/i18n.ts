@@ -658,6 +658,13 @@ Object.assign(arabic, {
   "Edit staff member": "تعديل الموظف",
   "Set password": "تعيين كلمة المرور",
   "New password": "كلمة المرور الجديدة",
+  "Your current password is incorrect.": "كلمة المرور الحالية غير صحيحة.",
+  "Enter the 6-digit code from your authenticator app.":
+    "أدخل الرمز المكون من 6 أرقام من تطبيق المصادقة.",
+  "Use My account to change your own two-step sign-in.":
+    "استخدم حسابي لتغيير تسجيل الدخول بخطوتين الخاص بك.",
+  "Too many attempts. Try again in ten minutes.":
+    "محاولات كثيرة جدًا. حاول مرة أخرى بعد عشر دقائق.",
   "Current password": "كلمة المرور الحالية",
   "Email (sign-in)": "البريد (لتسجيل الدخول)",
   "Change name, email or password": "تغيير الاسم أو البريد أو كلمة المرور",

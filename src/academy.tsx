@@ -1361,36 +1361,52 @@ export function TwoStepPanel() {
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const on = !!me?.totp_enabled;
   async function start() {
+    if (busy) return;
+    setBusy(true);
     setError("");
     try {
-      setSetup(await api("/account/2fa/setup", {}));
+      setSetup(await api("/account/2fa/setup", { password }));
+      setPassword("");
     } catch (e: any) {
       setError(t(e.message));
+    } finally {
+      setBusy(false);
     }
   }
   async function enable() {
+    if (busy) return;
+    setBusy(true);
     setError("");
     try {
-      await api("/account/2fa/enable", { code });
+      await api("/account/2fa/enable", { password, code });
+      setPassword("");
       setSetup(null);
       setCode("");
       await refresh();
       toast(t("Two-step sign-in is on"));
     } catch (e: any) {
       setError(t(e.message));
+    } finally {
+      setBusy(false);
     }
   }
   async function disable() {
+    if (busy) return;
+    setBusy(true);
     setError("");
     try {
-      await api("/account/2fa/disable", { password });
+      await api("/account/2fa/disable", { password, code });
+      setCode("");
       setPassword("");
       await refresh();
       toast(t("Two-step sign-in is off"));
     } catch (e: any) {
       setError(t(e.message));
+    } finally {
+      setBusy(false);
     }
   }
   return (
@@ -1403,15 +1419,27 @@ export function TwoStepPanel() {
     >
       <div className="booking-admin">
         {!on && !setup && (
-          <Button
-            variant="primary"
-            icon={<ShieldCheck size={16} />}
-            onClick={start}
-          >
-            {t("Turn on two-step sign-in")}
-          </Button>
+          <div className="row-actions wrap">
+            <input
+              type="password"
+              className="code-input wide"
+              autoComplete="current-password"
+              aria-label={t("Current password")}
+              placeholder={t("Current password")}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <Button
+              variant="primary"
+              icon={<ShieldCheck size={16} />}
+              disabled={busy || !password}
+              onClick={start}
+            >
+              {t("Turn on two-step sign-in")}
+            </Button>
+          </div>
         )}
-        {setup && (
+        {!on && setup && (
           <div className="twostep-setup">
             <QR text={setup.uri} size={180} />
             <div>
@@ -1422,10 +1450,22 @@ export function TwoStepPanel() {
                 {t("Or type this key:")} <code>{setup.secret}</code>
               </p>
               <p>{t("2. Type the 6-digit code shown in the app:")}</p>
-              <div className="row-actions">
+              <div className="row-actions wrap">
+                <input
+                  type="password"
+                  className="code-input wide"
+                  autoComplete="current-password"
+                  aria-label={t("Current password")}
+                  placeholder={t("Current password")}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
                 <input
                   className="code-input"
                   inputMode="numeric"
+                  dir="ltr"
+                  autoComplete="one-time-code"
+                  aria-label={t("6-digit code from your authenticator app")}
                   value={code}
                   onChange={(e) =>
                     setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
@@ -1433,10 +1473,21 @@ export function TwoStepPanel() {
                 />
                 <Button
                   variant="primary"
-                  disabled={code.length !== 6}
+                  disabled={busy || !password || code.length !== 6}
                   onClick={enable}
                 >
                   {t("Confirm")}
+                </Button>
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    setSetup(null);
+                    setPassword("");
+                    setCode("");
+                    setError("");
+                  }}
+                >
+                  {t("Cancel")}
                 </Button>
               </div>
             </div>
@@ -1448,10 +1499,28 @@ export function TwoStepPanel() {
               type="password"
               className="code-input wide"
               placeholder={t("Current password")}
+              aria-label={t("Current password")}
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
-            <Button variant="danger" disabled={!password} onClick={disable}>
+            <input
+              className="code-input"
+              inputMode="numeric"
+              dir="ltr"
+              autoComplete="one-time-code"
+              aria-label={t("6-digit code from your authenticator app")}
+              placeholder={t("6-digit code from your authenticator app")}
+              value={code}
+              onChange={(e) =>
+                setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+              }
+            />
+            <Button
+              variant="danger"
+              disabled={busy || !password || code.length !== 6}
+              onClick={disable}
+            >
               {t("Turn off")}
             </Button>
           </div>

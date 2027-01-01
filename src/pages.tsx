@@ -2672,20 +2672,9 @@ export function SettingsPage() {
                         data.permissions.admin && (
                           <Button
                             variant="small"
-                            onClick={async () => {
-                              if (
-                                !window.confirm(
-                                  t(
-                                    "Turn off two-step sign-in for this person (lost phone)?",
-                                  ),
-                                )
-                              )
-                                return;
-                              await perform(
-                                `/users/${u.id}/2fa/reset`,
-                                {},
-                              ).catch((e: any) => toast(e.message));
-                            }}
+                            onClick={() =>
+                              open({ type: "mfaReset", record: u })
+                            }
                           >
                             {t("Reset 2-step")}
                           </Button>

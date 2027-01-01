@@ -457,10 +457,13 @@ app.use("/api", (req, res, next) => {
     .map((x) => x.trim())
     .find((x) => x.startsWith("luminol_session="))
     ?.slice(16);
-  const session = token
+  const sessionHash = token
+    ? createHash("sha256").update(token).digest("hex")
+    : null;
+  const session = sessionHash
     ? one(
         "SELECT u.id,u.name,u.email,u.role,u.rights FROM auth_sessions a JOIN users u ON u.id=a.user_id WHERE a.token=? AND a.expires>? AND u.active=1",
-        createHash("sha256").update(token).digest("hex"),
+        sessionHash,
         Date.now(),
       )
     : null;
@@ -472,6 +475,7 @@ app.use("/api", (req, res, next) => {
     session.rights = {};
   }
   req.user = session;
+  req.authSessionHash = sessionHash;
   next();
 });
 installOwnerRegistrationRoutes(app, { canFinance });
@@ -3690,53 +3694,143 @@ const allStaff = [
   "finance",
   "manager",
 ];
-write("/api/account/2fa/setup", allStaff, (req) => {
-  const u = one("SELECT * FROM users WHERE id=?", req.user.id);
-  must(!u.totp_enabled, "Two-step sign-in is already on.");
-  const secret = newTotpSecret();
-  run("UPDATE users SET totp_secret=? WHERE id=?", secret, u.id);
-  const academy = one("SELECT academy FROM settings WHERE id=1").academy;
-  return {
-    secret,
-    uri: `otpauth://totp/${encodeURIComponent(academy)}:${encodeURIComponent(u.email)}?secret=${secret}&issuer=${encodeURIComponent(academy)}`,
-  };
-});
-write("/api/account/2fa/enable", allStaff, (req) => {
-  const u = one("SELECT * FROM users WHERE id=?", req.user.id);
-  must(u.totp_secret, "Start the setup first.");
-  must(
-    verifyTotp(u.totp_secret, req.body.code),
-    "The code is not correct. Check the time on your phone and try again.",
+// Sensitive account changes require fresh authentication outside the cached
+// mutation path. The rate counter persists even when verification fails.
+function limitMfaAttempt(userId) {
+  const key = createHash("sha256").update(`mfa:${userId}`).digest("hex");
+  const time = Date.now();
+  run("DELETE FROM login_attempts WHERE window_start < ?", time - 600000);
+  run(
+    "INSERT INTO login_attempts(ip_hash,attempts,window_start) VALUES (?,1,?) ON CONFLICT(ip_hash) DO UPDATE SET attempts=attempts+1",
+    key,
+    time,
   );
-  run("UPDATE users SET totp_enabled=1 WHERE id=?", u.id);
-  audit(u.id, null, "Two-step sign-in turned on.", "security", "internal");
-  return { ok: true };
-});
-write("/api/account/2fa/disable", allStaff, (req) => {
-  const u = one("SELECT * FROM users WHERE id=?", req.user.id);
   must(
-    typeof req.body.password === "string" &&
-      verifyPassword(req.body.password, u.password_hash),
+    one("SELECT attempts FROM login_attempts WHERE ip_hash=?", key).attempts <=
+      12,
+    "Too many attempts. Try again in ten minutes.",
+    429,
+  );
+}
+function requireMfaPassword(actor, password) {
+  must(
+    typeof password === "string" &&
+      password.length <= 200 &&
+      verifyPassword(password, actor.password_hash),
     "Your current password is incorrect.",
     403,
   );
-  run("UPDATE users SET totp_enabled=0, totp_secret='' WHERE id=?", u.id);
-  audit(u.id, null, "Two-step sign-in turned off.", "security", "internal");
-  return { ok: true };
-});
-write("/api/users/:id/2fa/reset", ["admin"], (req) => {
-  const u = found("users", req.params.id, "Staff member");
-  protectRegistryOwner(req.user, u.id);
-  run("UPDATE users SET totp_enabled=0, totp_secret='' WHERE id=?", u.id);
-  audit(
-    req.user.id,
-    null,
-    `Two-step sign-in reset for ${u.name}.`,
-    "security",
-    "internal",
+}
+function requireCurrentMfaCode(actor, code) {
+  must(
+    actor.totp_enabled && verifyTotp(actor.totp_secret, code),
+    "Enter the 6-digit code from your authenticator app.",
+    403,
   );
-  return { ok: true };
-});
+}
+function revokeOtherMfaSessions(req, userId) {
+  must(
+    typeof req.authSessionHash === "string" &&
+      /^[a-f0-9]{64}$/.test(req.authSessionHash),
+    "Please sign in to your workspace.",
+    401,
+  );
+  run(
+    "DELETE FROM auth_sessions WHERE user_id=? AND token<>?",
+    userId,
+    req.authSessionHash,
+  );
+}
+function mfaWrite(path, roles, authorize, operation) {
+  app.post(path, async (req, res, next) => {
+    try {
+      allow(req, roles);
+      const actor = found("users", req.user.id, "Staff member");
+      limitMfaAttempt(actor.id);
+      requireMfaPassword(actor, req.body?.password);
+      const target = authorize(req, actor);
+      const result = mutate(req, () => operation(req, actor, target));
+      await pumpEvents();
+      res.json(result);
+    } catch (e) {
+      next(e);
+    }
+  });
+}
+mfaWrite(
+  "/api/account/2fa/setup",
+  allStaff,
+  (_req, u) => {
+    must(!u.totp_enabled, "Two-step sign-in is already on.");
+  },
+  (_req, u) => {
+    const secret = newTotpSecret();
+    run("UPDATE users SET totp_secret=? WHERE id=?", secret, u.id);
+    const academy = one("SELECT academy FROM settings WHERE id=1").academy;
+    return {
+      secret,
+      uri: `otpauth://totp/${encodeURIComponent(academy)}:${encodeURIComponent(u.email)}?secret=${secret}&issuer=${encodeURIComponent(academy)}`,
+    };
+  },
+);
+mfaWrite(
+  "/api/account/2fa/enable",
+  allStaff,
+  (req, u) => {
+    must(!u.totp_enabled, "Two-step sign-in is already on.");
+    must(u.totp_secret, "Start the setup first.");
+    must(
+      verifyTotp(u.totp_secret, req.body?.code),
+      "The code is not correct. Check the time on your phone and try again.",
+    );
+  },
+  (req, u) => {
+    run("UPDATE users SET totp_enabled=1 WHERE id=?", u.id);
+    revokeOtherMfaSessions(req, u.id);
+    audit(u.id, null, "Two-step sign-in turned on.", "security", "internal");
+    return { ok: true };
+  },
+);
+mfaWrite(
+  "/api/account/2fa/disable",
+  allStaff,
+  (req, u) => {
+    requireCurrentMfaCode(u, req.body?.code);
+  },
+  (req, u) => {
+    run("UPDATE users SET totp_enabled=0, totp_secret='' WHERE id=?", u.id);
+    revokeOtherMfaSessions(req, u.id);
+    audit(u.id, null, "Two-step sign-in turned off.", "security", "internal");
+    return { ok: true };
+  },
+);
+mfaWrite(
+  "/api/users/:id/2fa/reset",
+  ["admin"],
+  (req, actor) => {
+    const u = found("users", req.params.id, "Staff member");
+    must(
+      u.id !== actor.id,
+      "Use My account to change your own two-step sign-in.",
+      403,
+    );
+    protectRegistryOwner(req.user, u.id);
+    if (actor.totp_enabled) requireCurrentMfaCode(actor, req.body?.code);
+    return u;
+  },
+  (req, _actor, u) => {
+    run("UPDATE users SET totp_enabled=0, totp_secret='' WHERE id=?", u.id);
+    run("DELETE FROM auth_sessions WHERE user_id=?", u.id);
+    audit(
+      req.user.id,
+      null,
+      `Two-step sign-in reset for ${u.name}.`,
+      "security",
+      "internal",
+    );
+    return { ok: true };
+  },
+);
 write(
   "/api/users/:id/pay",
   ["admin"],

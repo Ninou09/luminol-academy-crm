@@ -263,6 +263,8 @@ export default function Forms({
             };
       case "password":
         return { password: "" };
+      case "mfaReset":
+        return { password: "", code: "" };
       case "account":
         return {
           name: data.user.name,
@@ -882,6 +884,24 @@ export default function Forms({
           full: true,
           hint: "At least 10 characters. Share it privately with the person.",
         }),
+      ];
+      break;
+    case "mfaReset":
+      title = "Reset 2-step";
+      button = "Reset 2-step";
+      fields = [
+        textField("password", "Current password", {
+          type: "password",
+          full: true,
+          hint: "Turn off two-step sign-in for this person (lost phone)?",
+        }),
+        ...(data.users.find((u) => u.id === data.user.id)?.totp_enabled
+          ? [
+              textField("code", "6-digit code from your authenticator app", {
+                full: true,
+              }),
+            ]
+          : []),
       ];
       break;
     case "account":
@@ -1848,6 +1868,10 @@ export default function Forms({
           break;
         case "password":
           path = `/users/${r.id}/password`;
+          break;
+        case "mfaReset":
+          path = `/users/${r.id}/2fa/reset`;
+          body = { password: values.password, code: values.code };
           break;
         case "account":
           path = "/account";
