@@ -2407,7 +2407,11 @@ export function Reports({
   );
 }
 
-export function SettingsPage() {
+export function SettingsPage({
+  navigationRevision,
+}: {
+  navigationRevision: number;
+}) {
   const { data, t, open, perform, toast, date, time, pageFilter, go } =
     useApp();
   // The secretary keeps only her own account: password, language, calendar link.
@@ -2451,7 +2455,7 @@ export function SettingsPage() {
   );
   useEffect(() => {
     if (tabs.includes(pageFilter)) setTab(pageFilter);
-  }, [pageFilter]);
+  }, [pageFilter, navigationRevision]);
   const [busy, setBusy] = useState(false);
   async function runRules() {
     setBusy(true);
