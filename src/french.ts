@@ -2475,6 +2475,13 @@ Object.assign(french, {
   "a good time for campaigns.": "un bon moment pour les campagnes.",
   "Claude key": "Clé Claude",
   "everything still works for free": "tout fonctionne quand même gratuitement",
+  "The assistant and bot use local data and the knowledge base. External AI is disabled to protect private CRM information.":
+    "L’assistant et le robot utilisent les données locales et la base de connaissances. L’IA externe est désactivée pour protéger les informations privées du CRM.",
+  "Local assistant available": "Assistant local disponible",
+  "External AI disabled for privacy":
+    "IA externe désactivée pour protéger la confidentialité",
+  "Historical external AI tokens this month":
+    "Jetons d’IA externe utilisés précédemment ce mois-ci",
   "Use Claude when the key is set":
     "Utiliser Claude quand la clé est installée",
   "Monthly limit (tokens)": "Limite mensuelle (jetons)",
@@ -2504,6 +2511,13 @@ Object.assign(french, {
   "Reading the receipt…": "Lecture du reçu…",
   "No amount found: type it by hand.":
     "Aucun montant trouvé : saisissez-le à la main.",
+  "Prefill from receipt text": "Préremplir à partir du texte du reçu",
+  "Receipt text": "Texte du reçu",
+  "Review payment": "Vérifier le paiement",
+  "Photo recognition is disabled to protect private receipts. Paste only the amount, date and reference here. The text is processed on this device.":
+    "La reconnaissance des photos est désactivée pour protéger les reçus privés. Collez uniquement le montant, la date et la référence ici. Le texte est traité sur cet appareil.",
+  "Verify all suggested fields against the original receipt before recording payment.":
+    "Vérifiez tous les champs proposés avec le reçu original avant d’enregistrer le paiement.",
   "Scan a receipt": "Scanner un reçu",
   Welcome: "Bienvenue",
   "The ✨ button at the bottom answers your questions at any time.":
@@ -2606,8 +2620,8 @@ Object.assign(french, {
   Agenda: "Agenda",
   "Click a free slot to book. Mark “Arrived” when the client comes.":
     "Cliquez sur un créneau libre pour réserver. Marquez « Arrivé » quand le client vient.",
-  "Record a payment and print the receipt. “Scan a receipt” reads a CCP photo.":
-    "Enregistrez un paiement et imprimez le reçu. « Scanner un reçu » lit une photo CCP.",
+  "Record a payment and print the receipt. Paste receipt text to suggest fields locally.":
+    "Enregistrez un paiement et imprimez le reçu. Collez le texte du reçu pour suggérer les champs localement.",
   "Your appointments and groups, and the notes still to write.":
     "Vos rendez-vous et groupes, et les notes à écrire.",
   "Take the roll call of your groups in a few taps.":

@@ -96,6 +96,8 @@ import {
 import { predictions, trainAll, trainIfOld } from "./ml.mjs";
 import { applyOwnerData, packageOffers } from "./owner-data.mjs";
 
+import { productionContentSecurityPolicy } from "./content-security-policy.mjs";
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 try {
   applyOwnerData();
@@ -114,6 +116,8 @@ app.use(
   }),
 );
 app.use((req, res, next) => {
+  if (!process.argv.includes("--dev") || isHosted)
+    res.setHeader("Content-Security-Policy", productionContentSecurityPolicy);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "same-origin");
   // Public forms may be embedded on the academy website.
@@ -778,7 +782,7 @@ function fullState(u) {
     ),
     aiUsage:
       u.role === "admin"
-        ? { month: monthTokens(), configured: !!process.env.ANTHROPIC_API_KEY }
+        ? { month: monthTokens(), configured: aiConfigured() }
         : undefined,
     tourDone: !!one("SELECT tour_done FROM users WHERE id=?", u.id)?.tour_done,
     users_rights:

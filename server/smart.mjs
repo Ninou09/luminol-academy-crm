@@ -1,9 +1,10 @@
 /**
  * Staff assistant "Demander à Luminol" and the client bot.
  * Free by default: answers come from the CRM data, the built-in help and the
- * knowledge base. With a Claude key (and within the monthly limit) answers
- * are written by Claude with read-only tools. Psychologist notes, intake
- * answers and medical data are never read by either engine.
+ * knowledge base. External AI is deliberately unavailable in CRM: staff
+ * questions, tools, customer messages and receipt images contain private data.
+ * The local engine remains available; generic external education belongs to
+ * the separately reviewed public website boundary.
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { randomBytes } from "node:crypto";
@@ -45,10 +46,9 @@ const near = (a, b) =>
 
 // AI budget -------------------------------------------------------------------
 export function aiAvailable() {
-  if (!process.env.ANTHROPIC_API_KEY) return false;
-  const s = settings();
-  if (!s.ai_enabled) return false;
-  return monthTokens() < (s.ai_monthly_tokens || 0);
+  // No environment key, historical setting or budget may permit private CRM
+  // data to leave this application. Keep local assistance functional.
+  return false;
 }
 export function monthTokens() {
   const month = now().slice(0, 7);
@@ -76,7 +76,14 @@ export function recordUsage(userId, feature, usage) {
   }
 }
 let client = null;
-const claude = () => (client ??= new Anthropic());
+const claude = () => {
+  if (!aiAvailable())
+    throw Object.assign(
+      new Error("External AI is disabled for private CRM data."),
+      { status: 503 },
+    );
+  return (client ??= new Anthropic());
+};
 
 // Staff assistant: free engine ------------------------------------------------
 const monthNames = {
@@ -1164,6 +1171,13 @@ export function installSmart(
     (req) => {
       const b = req.body;
       const s = settings();
+      must(
+        b.ai_enabled === undefined ||
+          b.ai_enabled === false ||
+          b.ai_enabled === 0,
+        "External AI is disabled for private CRM data.",
+        403,
+      );
       run(
         "UPDATE settings SET ai_enabled=?, ai_monthly_tokens=?, bot_mode=?, crisis_text=?, crisis_alert_phone=? WHERE id=1",
         b.ai_enabled === undefined ? s.ai_enabled : b.ai_enabled ? 1 : 0,
@@ -1196,65 +1210,18 @@ export function installSmart(
     "patch",
   );
 
-  // Receipt photo → amount, date, reference (Claude vision when available).
-  app.post("/api/ai/receipt", async (req, res, next) => {
+  // Private receipt images never leave the CRM through the legacy endpoint.
+  app.post("/api/ai/receipt", (req, res, next) => {
     try {
       allow(req, ["admin", "admissions", "finance"]);
-      must(
-        aiAvailable(),
-        "Reading photos with AI is not set up; the free reader in the browser is used instead.",
-        503,
-      );
-      const image = String(req.body?.image || "");
-      const m = image.match(
-        /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/,
-      );
-      must(
-        m && m[2].length < 7_000_000,
-        "Send a PNG, JPEG or WebP photo under 5 MB.",
-      );
-      const r = await claude().beta.messages.create({
-        model: "claude-opus-5-5",
-        max_tokens: 500,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        output_config: { effort: "low" },
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "image",
-                source: { type: "base64", media_type: m[1], data: m[2] },
-              },
-              {
-                type: "text",
-                text: 'This is a payment receipt from Algeria (CCP, BaridiMob, bank or cash receipt). Reply with JSON only: {"amount_da": number or null, "date": "YYYY-MM-DD" or null, "reference": string or null, "payer": string or null}.',
-              },
-            ],
-          },
-        ],
-      });
-      recordUsage(req.user.id, "receipt", r.usage);
-      const raw = r.content
-        .filter((b) => b.type === "text")
-        .map((b) => b.text)
-        .join("");
-      let out = {};
-      try {
-        out = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
-      } catch {
-        out = {};
-      }
-      res.json({
-        amount: out.amount_da ?? null,
-        date: out.date ?? null,
-        reference: out.reference ?? null,
-        payer: out.payer ?? null,
-        engine: "claude",
-      });
-    } catch (e) {
-      next(e);
+      res
+        .status(503)
+        .json({
+          error:
+            "Photo recognition is disabled. Enter receipt details manually.",
+        });
+    } catch (error) {
+      next(error);
     }
   });
 }

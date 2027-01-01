@@ -2278,6 +2278,13 @@ Object.assign(arabic, {
   "a good time for campaigns.": "وقت مناسب للحملات.",
   "Claude key": "مفتاح Claude",
   "everything still works for free": "كل شيء يعمل مجانًا مع ذلك",
+  "The assistant and bot use local data and the knowledge base. External AI is disabled to protect private CRM information.":
+    "يستخدم المساعد والروبوت البيانات المحلية وقاعدة المعرفة. تم تعطيل الذكاء الاصطناعي الخارجي لحماية معلومات إدارة العملاء الخاصة.",
+  "Local assistant available": "المساعد المحلي متاح",
+  "External AI disabled for privacy":
+    "الذكاء الاصطناعي الخارجي معطّل لحماية الخصوصية",
+  "Historical external AI tokens this month":
+    "رموز الذكاء الاصطناعي الخارجي المستخدمة سابقًا هذا الشهر",
   "Use Claude when the key is set": "استخدام Claude عند وجود المفتاح",
   "Monthly limit (tokens)": "الحد الشهري (رموز)",
   "Used this month": "المستعمل هذا الشهر",
@@ -2303,6 +2310,13 @@ Object.assign(arabic, {
   "Use this answer": "استعمال هذه الإجابة",
   "Reading the receipt…": "جارٍ قراءة الوصل…",
   "No amount found: type it by hand.": "لم يُعثر على مبلغ: اكتبه يدويًا.",
+  "Prefill from receipt text": "تعبئة من نص الوصل",
+  "Receipt text": "نص الوصل",
+  "Review payment": "مراجعة الدفعة",
+  "Photo recognition is disabled to protect private receipts. Paste only the amount, date and reference here. The text is processed on this device.":
+    "التعرّف على الصور معطّل لحماية الوصولات الخاصة. الصق المبلغ والتاريخ والمرجع فقط هنا. يُعالَج النص على هذا الجهاز.",
+  "Verify all suggested fields against the original receipt before recording payment.":
+    "تحقق من كل الحقول المقترحة بمقارنتها بالوصل الأصلي قبل تسجيل الدفعة.",
   "Scan a receipt": "مسح وصل",
   Welcome: "مرحبًا",
   "The ✨ button at the bottom answers your questions at any time.":
@@ -2410,8 +2424,8 @@ Object.assign(arabic, {
   Agenda: "التقويم",
   "Click a free slot to book. Mark “Arrived” when the client comes.":
     "انقر على وقت فارغ للحجز. حدّد «وصل» عند حضور العميل.",
-  "Record a payment and print the receipt. “Scan a receipt” reads a CCP photo.":
-    "سجّل الدفعة واطبع الوصل. «مسح وصل» يقرأ صورة CCP.",
+  "Record a payment and print the receipt. Paste receipt text to suggest fields locally.":
+    "سجّل الدفعة واطبع الوصل. الصق نص الوصل لاقتراح الحقول محليًا.",
   "Your appointments and groups, and the notes still to write.":
     "مواعيدك وأفواجك والملاحظات التي لم تُكتب بعد.",
   "Take the roll call of your groups in a few taps.":
