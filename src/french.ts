@@ -2129,6 +2129,10 @@ Object.assign(french, {
   Questions: "Questions",
   Question: "Question",
   "Saved as": "Enregistré comme",
+  "Mapped answers update only new contacts. Existing records keep their values; answers stay in inquiry notes for staff review.":
+    "Les réponses associées renseignent uniquement les nouveaux contacts. Les dossiers existants conservent leurs valeurs ; les réponses restent dans les notes de demande pour vérification.",
+  "Select an existing contact custom field.":
+    "Sélectionnez un champ personnalisé de contact existant.",
   "Saved in the notes": "Enregistré dans les notes",
   Interest: "Intérêt",
   "Choices, separated by commas": "Choix, séparés par des virgules",

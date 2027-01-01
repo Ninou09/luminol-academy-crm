@@ -80,6 +80,45 @@ export function findContact(phone, email) {
   );
 }
 
+// Form answers are unverified input: preserve them in inquiry notes, and
+// populate only valid contact fields on a newly created contact.
+function publicFormCustomField(mapping) {
+  const match = /^custom:([1-9][0-9]*)$/.exec(String(mapping || ""));
+  if (!match) return null;
+  const id = Number(match[1]);
+  if (!Number.isSafeInteger(id)) return null;
+  return one("SELECT * FROM custom_fields WHERE id=? AND entity='contact'", id);
+}
+function publicFormCustomValue(field, raw) {
+  if (!field || typeof raw !== "string" || raw.length > 1000) return null;
+  const value = raw.trim();
+  if (!value) return null;
+  switch (field.kind) {
+    case "text":
+      return value;
+    case "number":
+      return Number.isFinite(Number(value)) ? value : null;
+    case "date": {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+      const date = new Date(value + "T00:00:00Z");
+      return Number.isFinite(date.getTime()) &&
+        date.toISOString().slice(0, 10) === value
+        ? value
+        : null;
+    }
+    case "list": {
+      const options = json(field.options, []);
+      return Array.isArray(options) && options.includes(value) ? value : null;
+    }
+    case "yesno":
+      if (["1", "true", "Oui"].includes(value)) return "1";
+      if (["0", "false", "Non"].includes(value)) return "0";
+      return null;
+    default:
+      return null;
+  }
+}
+
 // Notifications -------------------------------------------------------------
 export function notify(userId, kind, text, contactId = null, link = "") {
   if (!userId) return;
@@ -1185,6 +1224,7 @@ export function installPlatformPublic(app) {
         fail("Enter a valid email address.");
       const result = transaction(() => {
         let c = findContact(phone, email);
+        const newContact = !c;
         if (!c) {
           const id = insert("contacts", {
             name: str(name, 100),
@@ -1226,14 +1266,18 @@ export function installPlatformPublic(app) {
           stage_at: now(),
           version: 1,
         });
-        for (const x of fields)
-          if (String(x.map || "").startsWith("custom:") && str(answers[x.key]))
-            run(
-              "INSERT INTO custom_values(field_id, record_id, value) VALUES (?,?,?) ON CONFLICT(field_id, record_id) DO UPDATE SET value=excluded.value",
-              Number(x.map.slice(7)),
-              c.id,
-              str(answers[x.key], 1000),
-            );
+        if (newContact)
+          for (const x of fields) {
+            const field = publicFormCustomField(x.map);
+            const value = publicFormCustomValue(field, answers[x.key]);
+            if (value !== null)
+              run(
+                "INSERT INTO custom_values(field_id, record_id, value) VALUES (?,?,?) ON CONFLICT(field_id, record_id) DO NOTHING",
+                field.id,
+                c.id,
+                value,
+              );
+          }
         insert("tasks", {
           contact_id: c.id,
           owner_id: owner,
@@ -1857,6 +1901,12 @@ export function installPlatform(app, h) {
             ? x.map
             : "",
       }));
+    for (const field of fields)
+      if (String(field.map || "").startsWith("custom:"))
+        must(
+          publicFormCustomField(field.map),
+          "Select an existing contact custom field.",
+        );
     must(
       fields.some((x) => x.map === "phone" || x.map === "email"),
       "The form needs a phone or e-mail field.",
