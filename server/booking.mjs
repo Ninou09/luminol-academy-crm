@@ -1,6 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { all, one, run, insert, transaction, audit, now } from "./db.mjs";
 import { normalizePhone } from "./n8n-intake.mjs";
+import {
+  publicCommercialCopy,
+  quoteNotice,
+} from "./public-commercial-copy.mjs";
 
 function fail(message, status = 400, extra = {}) {
   throw Object.assign(new Error(message), { status, extra });
@@ -144,17 +148,20 @@ export function installPublicBooking(app) {
       )
         .map((x) => ({
           ...x,
+          name: publicCommercialCopy(x.name, "Service"),
+          kind: publicCommercialCopy(x.kind, "Consultation"),
+          description: publicCommercialCopy(x.description, quoteNotice("fr")),
           staff: serviceStaff(x.id).map((u) => ({
             id: u.id,
-            name: u.name,
-            title: u.public_title,
+            name: publicCommercialCopy(u.name, "Spécialiste"),
+            title: publicCommercialCopy(u.public_title, ""),
           })),
         }))
         .filter((x) => x.staff.length);
       res.json({
         enabled: true,
         academy: s.academy,
-        intro: s.booking_intro,
+        intro: publicCommercialCopy(s.booking_intro, quoteNotice("fr")),
         timezone: s.timezone,
         services,
       });

@@ -9,6 +9,10 @@ import Anthropic from "@anthropic-ai/sdk";
 import { randomBytes } from "node:crypto";
 import { all, one, run, insert, transaction, audit, now } from "./db.mjs";
 import { helpArticles } from "./help.mjs";
+import {
+  containsCommercialDetails,
+  quoteNotice,
+} from "./public-commercial-copy.mjs";
 import { freeSlots } from "./booking.mjs";
 import { sendWhatsApp, whatsappConfigured } from "./integrations.mjs";
 
@@ -782,6 +786,14 @@ export function classify(text) {
     )
   )
     return "reschedule";
+  // Explicit price questions take precedence over booking keywords, but
+  // never over urgent safety or a complaint/rescheduling request.
+  if (
+    /prix|tarif|cout|coute|price|cost|how much|bchhal|bch7al|chhal|ch7al|9adach|qadach|kadach|سعر|ثمن|بشحال|قداه|قداش/.test(
+      n,
+    )
+  )
+    return "price";
   if (
     /rendez|rdv|reserver|reservation|inscri|place|disponib|nhab ndir|nheb ndir|nsajel|book|appointment|register|موعد|نحجز|حجز|نسجل|تسجيل|رونديفو|بلاصه/.test(
       n,
@@ -789,9 +801,10 @@ export function classify(text) {
   )
     return "booking";
   if (
-    /prix|tarif|combien|cout|coute|bchhal|bch7al|chhal|ch7al|9adach|qadach|kadach|price|cost|how much|سعر|ثمن|بشحال|قداه|قداش|كم/.test(
+    /prix|tarif|combien|cout|coute|bchhal|bch7al|chhal|ch7al|9adach|qadach|kadach|price|cost|how much|سعر|ثمن|بشحال|قداه|قداش/.test(
       n,
-    )
+    ) ||
+    /(?:^|\s)كم(?:\s|$)/u.test(n)
   )
     return "price";
   if (/^(1|2)\b/.test(n)) return "confirm";
@@ -815,9 +828,10 @@ const publicUrl = () =>
     ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
     : "");
 /** What the bot would answer; `safe` means it may be sent without a person. */
-export function botReply(text) {
+export function botReply(text, locale) {
   const intent = classify(text);
-  const ar = isArabic(text);
+  const ar = locale === "ar" || isArabic(text);
+  const replyLocale = ar ? "ar" : locale === "en" ? "en" : "fr";
   const s = settings();
   if (intent === "urgent")
     return { intent, urgent: true, reply: s.crisis_text, safe: true };
@@ -831,6 +845,8 @@ export function botReply(text) {
       safe: false,
     };
   if (intent === "confirm") return { intent, reply: "", safe: false };
+  if (intent === "price")
+    return { intent, reply: quoteNotice(replyLocale), safe: false };
   const faq = faqMatch(text);
   const booking = s.booking_enabled && publicUrl() ? `${publicUrl()}/book` : "";
   if (intent === "booking" || intent === "reschedule") {
@@ -845,11 +861,19 @@ export function botReply(text) {
     return { intent, reply, safe: intent === "booking" && !!booking };
   }
   if (faq) {
+    // Even a non-price question may fuzzy-match a rate/financial answer.
+    if (
+      classify(faq.a.question) === "price" ||
+      [faq.a.question, faq.a.answer, faq.a.answer_ar].some(
+        containsCommercialDetails,
+      )
+    )
+      return { intent, reply: quoteNotice(replyLocale), safe: false };
     run("UPDATE kb_articles SET uses=uses+1 WHERE id=?", faq.a.id);
     return {
       intent,
       reply: ar && faq.a.answer_ar ? faq.a.answer_ar : faq.a.answer,
-      safe: faq.score >= 2 || intent === "price",
+      safe: faq.score >= 2,
       faq: faq.a.id,
     };
   }
@@ -1391,7 +1415,7 @@ export function installPublicBot(app) {
         });
       }
       if (!message) return res.status(400).json({ error: "Write a message." });
-      const r = botReply(message);
+      const r = botReply(message, b.lang === "en" ? "en" : lang);
       const ask =
         r.intent === "booking" ||
         r.intent === "reschedule" ||
@@ -1418,8 +1442,11 @@ export function installPublicBot(app) {
     res.json({
       academy: s.academy,
       questions: all(
-        "SELECT question FROM kb_articles WHERE active=1 ORDER BY uses DESC, id LIMIT 4",
-      ).map((a) => a.question),
+        "SELECT question FROM kb_articles WHERE active=1 ORDER BY uses DESC, id LIMIT 20",
+      )
+        .map((a) => a.question)
+        .filter((q) => !containsCommercialDetails(q))
+        .slice(0, 4),
     });
   });
 }

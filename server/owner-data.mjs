@@ -128,8 +128,8 @@ const languages = [
 const kb = [
   [
     "Quels sont les prix ?",
-    "Nos tarifs — consultation psychologique (1 h, au cabinet ou en ligne sur Zoom) : 3 000 DA avec Mme Kheddaoui Fettouma, 2 000 DA avec M. Ali Mehni ou Mme Sara Akkak. Forfait 4 séances : 10 000 DA avec Mme Kheddaoui, 7 000 DA avec M. Mehni ou Mme Akkak. La première séance est au même tarif. Formations professionnelles : 12 000 DA. Cours de langues : appelez-nous au +213 777 07 71 97 pour le tarif.",
-    "الاستشارة النفسية (ساعة، في العيادة أو عبر Zoom): 3000 دج مع السيدة خداوي فطومة، و2000 دج مع السيد علي مهني أو السيدة سارة عكاك. باقة 4 حصص: 10000 دج مع السيدة خداوي، 7000 دج مع السيد مهني أو السيدة عكاك. الحصة الأولى بنفس السعر. التكوينات المهنية: 12000 دج. دروس اللغات: اتصل بنا على 97 71 07 777 213+ لمعرفة السعر.",
+    "Contactez l’académie pour confirmer le tarif et les conditions avant toute réservation.",
+    "يرجى التواصل مع الأكاديمية لتأكيد السعر والشروط قبل الحجز.",
   ],
   [
     "Quels sont les horaires ?",
@@ -182,12 +182,12 @@ function consultationServices() {
   const services = [
     [
       "Consultation psychologique — Mme Kheddaoui Fettouma",
-      "1 heure, au cabinet ou en ligne (Zoom). 3 000 DA. Première séance au même tarif.",
+      "Consultation au cabinet ou en ligne (Zoom). Disponibilité et conditions à confirmer avec l’académie.",
       all(`SELECT id FROM users WHERE active=1 AND (${kheddaoui})`),
     ],
     [
       "Consultation psychologique",
-      "1 heure avec M. Ali Mehni ou Mme Sara Akkak, au cabinet ou en ligne (Zoom). 2 000 DA. Première séance au même tarif.",
+      "Consultation au cabinet ou en ligne (Zoom). Disponibilité et conditions à confirmer avec l’académie.",
       all(`SELECT id FROM users WHERE active=1 AND (${others})`),
     ],
   ];
@@ -220,12 +220,8 @@ export function applyOwnerData() {
   transaction(() => {
     const s = one("SELECT * FROM settings WHERE id=1");
     if (!s) return;
-    // Payment details for invoices and receipts.
-    if (!s.legal_rib)
-      run(
-        "UPDATE settings SET legal_rib=? WHERE id=1",
-        "BaridiMob RIP 00799999000280929957 · CCP 2809299 clé 57 · KHEDDAOUI FETTOUMA",
-      );
+    // Bank/payment identifiers must be explicitly configured by the owner in
+    // private settings; never seed them from public source code.
     // Loyalty: 10 % on every 5th session; 500 DA for each friend brought.
     if (!s.loyalty_every)
       run("UPDATE settings SET loyalty_every=5, loyalty_percent=10 WHERE id=1");
@@ -331,15 +327,14 @@ export function applyOwnerData() {
         now(),
       );
 
-    // Kheddaoui Fettouma is warned at once in a crisis.
-    if (!s.crisis_alert_phone)
-      run("UPDATE settings SET crisis_alert_phone='+213556914517' WHERE id=1");
+    // A verified, owner-approved emergency recipient must be configured in
+    // private settings; do not hardcode a personal number.
     run(
       "UPDATE programs SET description=REPLACE(description, 'Tarif à confirmer par la direction.', 'Tarif : appelez-nous au +213 777 07 71 97.') WHERE category='Languages'",
     );
     run(
       "UPDATE booking_services SET description=? WHERE name='Consultation psychologique'",
-      "1 heure avec M. Ali Mehni ou Mme Sara Akkak, au cabinet ou en ligne (Zoom). 2 000 DA. Première séance au même tarif.",
+      "Consultation au cabinet ou en ligne (Zoom). Disponibilité et conditions à confirmer avec l’académie.",
     );
     // The academy's WhatsApp Business number (used by the bot).
     run(
