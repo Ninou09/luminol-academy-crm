@@ -16,6 +16,12 @@ import {
 } from "./portal-registration-registry.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import {
+  isCredentialIssuance,
+  containsCredentialResponse,
+  issuedCredentialReceipt,
+  credentialReplayMessage,
+} from "./credential-replay.mjs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
@@ -301,6 +307,7 @@ function mutate(req, fn) {
   const fingerprint = createHash("sha256")
     .update(req.method + req.path + JSON.stringify(req.body))
     .digest("hex");
+  const credentialIssuance = isCredentialIssuance(req);
   return transaction(() => {
     const previous = one(
       "SELECT * FROM idempotency WHERE key=? AND user_id=?",
@@ -313,14 +320,21 @@ function mutate(req, fn) {
         "This request key was already used for another operation.",
         409,
       );
-      return JSON.parse(previous.response);
+      must(!credentialIssuance, credentialReplayMessage, 409);
+      const cached = JSON.parse(previous.response);
+      must(!containsCredentialResponse(cached), credentialReplayMessage, 409);
+      return cached;
     }
     const result = fn() ?? { ok: true };
     insert("idempotency", {
       key,
       user_id: req.user.id,
       fingerprint,
-      response: JSON.stringify(result),
+      response: JSON.stringify(
+        credentialIssuance || containsCredentialResponse(result)
+          ? issuedCredentialReceipt
+          : result,
+      ),
     });
     return result;
   });
