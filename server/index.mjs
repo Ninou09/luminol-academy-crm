@@ -120,6 +120,19 @@ app.use((req, res, next) => {
   if (!req.path.startsWith("/f/") && !req.path.startsWith("/chat"))
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
   if (req.path.startsWith("/api")) res.setHeader("Cache-Control", "no-store");
+  // Link-bearing pages and their API responses should not disclose the URL
+  // to downstream requests, shared caches or search engines. Match the same
+  // prefixes as the SPA, including invalid/expired links and trailing slashes.
+  if (
+    /^\/(?:reset|paid|portal|verify|feedback|intake)/.test(req.path) ||
+    /^\/api\/(?:password|portal|public\/(?:certificate|feedback|intake))/.test(
+      req.path,
+    )
+  ) {
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  }
   if (!isHosted && !["127.0.0.1", "localhost", "[::1]"].includes(req.hostname))
     return res
       .status(403)
