@@ -1436,9 +1436,15 @@ export function DocumentDialog({
     if (!w) return;
     const img = render().toDataURL("image/png");
     w.document.write(
-      `<title>${t(tpl.name)}</title><style>@page{size:A4;margin:0}body{margin:0}img{width:100%}</style><img src="${img}" onload="print()">`,
+      '<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:0}body{margin:0}img{width:100%}</style></head><body></body></html>',
     );
     w.document.close();
+    w.document.title = t(tpl.name);
+    const image = w.document.createElement("img");
+    image.alt = t("Preview");
+    image.addEventListener("load", () => w.print(), { once: true });
+    image.src = img;
+    w.document.body.appendChild(image);
   }
   const keys = Array.from(
     new Set(

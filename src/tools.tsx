@@ -64,9 +64,12 @@ export function printDocument(
   .verify { display:flex; align-items:center; gap:14px; justify-content:center; margin-top: 30px; text-align:start; font-size: 12px; }
   .qrbox { width: 96px; height: 96px; } .qrbox svg { width: 100%; height: 100%; }
   @media print { button { display:none; } }
-</style></head><body><div class="sheet">${body}<button onclick="print()">Print / Save as PDF</button></div>
-<script>setTimeout(() => print(), 300);</script></body></html>`);
+</style></head><body><div class="sheet">${body}<button type="button" id="print-action">Print / Save as PDF</button></div></body></html>`);
   w.document.close();
+  w.document
+    .getElementById("print-action")
+    ?.addEventListener("click", () => w.print());
+  w.setTimeout(() => w.print(), 300);
 }
 
 export function useReceipt() {
