@@ -1844,6 +1844,8 @@ Object.assign(french, {
     "La fusion garde la première fiche et y déplace tout le contenu de la seconde (rendez-vous, paiements, groupes, notes, documents). La seconde fiche est ensuite supprimée.",
   "No duplicates found.": "Aucun doublon trouvé.",
   Keep: "Garder",
+  "Previously issued client links and chat sessions will be revoked. Confirm marketing permission before new outreach.":
+    "Les liens clients et les sessions de chat précédemment émis seront révoqués. Confirmez l’autorisation marketing avant tout nouvel envoi.",
   "Merge into the first": "Fusionner dans la première",
   Merge: "Fusionner",
   "Clients merged": "Clients fusionnés",

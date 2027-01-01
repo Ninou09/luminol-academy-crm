@@ -1653,6 +1653,8 @@ Object.assign(arabic, {
     "الدمج يحتفظ بالبطاقة الأولى وينقل إليها كل محتوى الثانية (مواعيد، مدفوعات، مجموعات، ملاحظات، وثائق). ثم تُحذف البطاقة الثانية.",
   "No duplicates found.": "لم يُعثر على مكررات.",
   Keep: "الاحتفاظ",
+  "Previously issued client links and chat sessions will be revoked. Confirm marketing permission before new outreach.":
+    "ستُلغى روابط العملاء وجلسات المحادثة السابقة. تحقق من الإذن التسويقي قبل أي تواصل جديد.",
   "Merge into the first": "دمج في الأولى",
   Merge: "دمج",
   "Clients merged": "تم دمج العميلين",
