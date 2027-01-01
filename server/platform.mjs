@@ -1022,7 +1022,7 @@ export function remember(table, id, userId, summary = "") {
 }
 
 // State for the interface ----------------------------------------------------
-export function platformState(u, ids, perms) {
+export function platformState(u, ids, perms, cohortIds) {
   const admin = u.role === "admin";
   const desk = ["admin", "manager", "admissions"].includes(u.role);
   const conv = all(
@@ -1046,6 +1046,15 @@ export function platformState(u, ids, perms) {
       contact_ids: [...segmentMembers(filters)].filter((x) => ids.has(x)),
     };
   });
+  const customFields = all(
+    "SELECT * FROM custom_fields ORDER BY entity, sort, id",
+  ).map((f) => ({ ...f, options: json(f.options, []) }));
+  const fieldEntities = new Map(customFields.map((f) => [f.id, f.entity]));
+  const opportunityIds = new Set(
+    perms.admissions
+      ? all("SELECT id FROM opportunities").map((o) => o.id)
+      : [],
+  );
   return {
     conversations: conv,
     inboxUnread: conv.reduce((n, c) => n + (c.unread || 0), 0),
@@ -1066,10 +1075,20 @@ export function platformState(u, ids, perms) {
       : [],
     flowTriggers,
     flowPresets,
-    customFields: all(
-      "SELECT * FROM custom_fields ORDER BY entity, sort, id",
-    ).map((f) => ({ ...f, options: json(f.options, []) })),
-    customValues: all("SELECT * FROM custom_values"),
+    customFields,
+    // Record IDs are only unique within their entity, not across tables.
+    customValues: all("SELECT * FROM custom_values").filter((v) => {
+      switch (fieldEntities.get(v.field_id)) {
+        case "contact":
+          return ids.has(v.record_id);
+        case "cohort":
+          return cohortIds.has(v.record_id);
+        case "opportunity":
+          return opportunityIds.has(v.record_id);
+        default:
+          return false;
+      }
+    }),
     tags: all("SELECT * FROM tags ORDER BY name"),
     contactTags: all("SELECT * FROM contact_tags").filter((t) =>
       ids.has(t.contact_id),

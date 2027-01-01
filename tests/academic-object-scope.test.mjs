@@ -173,6 +173,88 @@ test(
     const ea = await enrollment(shared, ca),
       eb = await enrollment(shared, cb),
       ec = await enrollment(another, cb);
+    const opportunity = await write("/api/opportunities", {
+      contact_id: another,
+      program_id: program,
+      owner_id: 1,
+      source: "Manual",
+      service_type: "Course",
+    });
+    const valueFixtures = [];
+    for (const [entity, records] of [
+      ["contact", [shared, another]],
+      ["cohort", [ca, cb]],
+      ["opportunity", [opportunity.id]],
+    ]) {
+      const { id: field_id } = await write("/api/custom-fields", {
+        entity,
+        label: "Synthetic " + entity,
+        kind: "text",
+      });
+      for (const record_id of records) {
+        const value = "Synthetic confidential " + entity + " " + record_id;
+        await write(
+          "/api/custom-values",
+          { field_id, record_id, value },
+          admin,
+          "PUT",
+        );
+        valueFixtures.push({ entity, field_id, record_id, value });
+      }
+    }
+    await write(`/api/contacts/${shared}/portal-link`, {});
+    await write(`/api/contacts/${another}/portal-link`, {});
+    const assertScope = async (cookie, visible) => {
+      const s = await state(cookie);
+      const canonical = (rows) =>
+        rows
+          .map((v) => [v.field_id, v.record_id, v.value])
+          .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      assert.deepEqual(
+        canonical(s.customValues),
+        canonical(valueFixtures.filter(visible)),
+      );
+      assert.ok(
+        s.contacts.every((c) => !Object.hasOwn(c, "portal_token_hash")),
+      );
+      return s;
+    };
+    const ownA = await assertScope(
+      a.cookie,
+      (v) =>
+        (v.entity === "contact" && v.record_id === shared) ||
+        (v.entity === "cohort" && v.record_id === ca),
+    );
+    assert.deepEqual(ownA.portalLinks, [shared]);
+    const ownB = await assertScope(
+      b.cookie,
+      (v) =>
+        v.entity === "contact" || (v.entity === "cohort" && v.record_id === cb),
+    );
+    assert.deepEqual(
+      ownB.portalLinks.sort((x, y) => x - y),
+      [shared, another].sort((x, y) => x - y),
+    );
+    const ownerView = await assertScope(admin, () => true);
+    assert.deepEqual(
+      ownerView.portalLinks.sort((x, y) => x - y),
+      [shared, another].sort((x, y) => x - y),
+    );
+    const ownDetail = await request(`/api/contacts/${shared}`, {
+      cookie: a.cookie,
+    });
+    assert.equal(ownDetail.status, 200);
+    assert.ok(!Object.hasOwn(ownDetail.data.contact, "portal_token_hash"));
+    assert.equal(
+      (await request(`/api/contacts/${another}`, { cookie: a.cookie })).status,
+      403,
+    );
+    const csv = await fetch(origin + "/api/export/contacts", {
+      headers: { cookie: admin },
+      signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(csv.status, 200);
+    assert.ok(!(await csv.text()).includes("portal_token_hash"));
     const ga = (
       await write(
         "/api/grades",
