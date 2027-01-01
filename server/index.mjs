@@ -567,6 +567,9 @@ function fullState(u) {
       (a.visibility !== "internal" || canAdmissions(u)),
   );
   const charges = canTakePayments(u) ? chargeRows() : [];
+  const waitlists = all("SELECT * FROM waitlists").filter((w) =>
+    cohortIds.has(w.cohort_id),
+  );
   const payments = canTakePayments(u)
     ? all(
         "SELECT p.*,ch.contact_id,ch.currency FROM payments p JOIN charges ch ON ch.id=p.charge_id",
@@ -629,7 +632,9 @@ function fullState(u) {
     permissions: permissions(u),
     settings: one("SELECT * FROM settings"),
     stages,
-    contacts,
+    contacts: contacts.map(
+      ({ portal_token_hash: _portalTokenHash, ...c }) => c,
+    ),
     cohorts,
     programs: all("SELECT * FROM programs").filter(
       (p) => !instructor || cohorts.some((c) => c.program_id === p.id),
@@ -641,15 +646,17 @@ function fullState(u) {
     incoming: incomingInquiries(u),
     n8n: canAdmissions(u) ? n8nConnection() : undefined,
     enrollments,
-    waitlists: all("SELECT * FROM waitlists").filter((w) =>
-      cohortIds.has(w.cohort_id),
-    ),
+    waitlists,
     sessions: all("SELECT * FROM sessions ORDER BY starts_at").filter((s) =>
       cohortIds.has(s.cohort_id),
     ),
     ...scopedAppointmentSnapshot(
       u,
       new Date(Date.now() - 14 * 86400000).toISOString(),
+      {
+        waitlists: waitlists.filter((w) => ids.has(w.contact_id)),
+        charges: charges.filter((ch) => ids.has(ch.contact_id)),
+      },
     ),
     serviceTypes,
     packages: packageRows().filter((p) => ids.has(p.contact_id)),
@@ -697,9 +704,9 @@ function fullState(u) {
     checkouts: canFinance(u)
       ? all("SELECT * FROM checkouts ORDER BY created_at DESC LIMIT 200")
       : [],
-    portalLinks: all("SELECT id FROM contacts WHERE portal_token_hash<>''").map(
-      (r) => r.id,
-    ),
+    // Existence of a portal link follows the same scope as its contact;
+    // the verifier is stored server-side and never included in the snapshot.
+    portalLinks: contacts.filter((c) => c.portal_token_hash).map((c) => c.id),
     staffHours: all(
       "SELECT * FROM staff_hours ORDER BY user_id, weekday, start_min",
     ),
@@ -764,7 +771,7 @@ function fullState(u) {
       (v) => ({ ...v, filters: JSON.parse(v.filters) }),
     ),
     flags,
-    ...platformState(u, ids, permissions(u)),
+    ...platformState(u, ids, permissions(u), cohortIds),
     predictions: ["admin", "finance"].includes(u.role)
       ? predictions(ids)
       : null,
