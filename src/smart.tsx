@@ -577,13 +577,12 @@ export function PredictionsPage() {
 export function SmartSettingsPanel() {
   const { data, t, perform, toast } = useApp();
   const s = data.settings;
-  const [limit, setLimit] = useState(String(s.ai_monthly_tokens ?? 2000000));
   const [crisis, setCrisis] = useState(s.crisis_text || "");
   const [alertPhone, setAlertPhone] = useState(s.crisis_alert_phone || "");
   const [edit, setEdit] = useState<Row | null>(null);
   const [test, setTest] = useState("");
   const [result, setResult] = useState<Row | null>(null);
-  const usage = (data as Row).aiUsage || { month: 0, configured: false };
+  const usage = (data as Row).aiUsage || { month: 0 };
   const save = (v: Row) =>
     perform("/settings/smart", v, "PATCH")
       .then(() => toast(t("Changes saved")))
@@ -593,61 +592,20 @@ export function SmartSettingsPanel() {
     <div className="settings-stack">
       <Panel
         title="Assistant and AI"
-        subtitle="The assistant and the bot work for free with your data and the knowledge base. With a Claude key they write better answers, within the monthly limit below."
+        subtitle="The assistant and bot use local data and the knowledge base. External AI is disabled to protect private CRM information."
       >
         <div className="form-body">
           <ul className="status-list flush">
-            <li className={usage.configured ? "ok" : "off"}>
-              <span className="dot" /> {t("Claude key")} —{" "}
-              {t(usage.configured ? "connected" : "not set up")}
-              {!usage.configured &&
-                ` (${t("everything still works for free")})`}
+            <li className="ok">
+              <span className="dot" /> {t("Local assistant available")}
+            </li>
+            <li className="off">
+              <span className="dot" /> {t("External AI disabled for privacy")}
             </li>
           </ul>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={!!s.ai_enabled}
-              onChange={(e) => save({ ai_enabled: e.target.checked })}
-            />
-            <span>{t("Use Claude when the key is set")}</span>
-          </label>
-          <div className="inline-form flush">
-            <label className="field">
-              <span>{t("Monthly limit (tokens)")}</span>
-              <input
-                type="number"
-                min="0"
-                step="100000"
-                value={limit}
-                onChange={(e) => setLimit(e.target.value)}
-              />
-            </label>
-            <Button
-              onClick={() => save({ ai_monthly_tokens: Number(limit || 0) })}
-            >
-              {t("Save")}
-            </Button>
-            <div className="usage-meter">
-              <span>
-                {t("Used this month")} : <b>{usage.month.toLocaleString()}</b> /{" "}
-                {Number(s.ai_monthly_tokens || 0).toLocaleString()}
-              </span>
-              <span className="bar-track">
-                <span
-                  className="bar-fill"
-                  style={{
-                    width: `${Math.min(100, (usage.month / Math.max(1, s.ai_monthly_tokens)) * 100)}%`,
-                    background: "#00897a",
-                  }}
-                />
-              </span>
-            </div>
-          </div>
           <p className="form-hint">
-            {t(
-              "About 2 million tokens ≈ a few hundred questions. When the limit is reached, the free assistant answers until next month.",
-            )}
+            {t("Historical external AI tokens this month")}:{" "}
+            {Number(usage.month || 0).toLocaleString()}
           </p>
         </div>
       </Panel>

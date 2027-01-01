@@ -2475,6 +2475,13 @@ Object.assign(french, {
   "a good time for campaigns.": "un bon moment pour les campagnes.",
   "Claude key": "Clé Claude",
   "everything still works for free": "tout fonctionne quand même gratuitement",
+  "The assistant and bot use local data and the knowledge base. External AI is disabled to protect private CRM information.":
+    "L’assistant et le robot utilisent les données locales et la base de connaissances. L’IA externe est désactivée pour protéger les informations privées du CRM.",
+  "Local assistant available": "Assistant local disponible",
+  "External AI disabled for privacy":
+    "IA externe désactivée pour protéger la confidentialité",
+  "Historical external AI tokens this month":
+    "Jetons d’IA externe utilisés précédemment ce mois-ci",
   "Use Claude when the key is set":
     "Utiliser Claude quand la clé est installée",
   "Monthly limit (tokens)": "Limite mensuelle (jetons)",
