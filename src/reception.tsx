@@ -570,7 +570,7 @@ export function DuplicatesDialog({ onClose }: { onClose: () => void }) {
                     onClick={async () => {
                       if (
                         !window.confirm(
-                          `${t("Merge")} « ${b.name} » → « ${a.name} » ?`,
+                          `${t("Merge")} « ${b.name} » → « ${a.name} » ?\n\n${t("Previously issued client links and chat sessions will be revoked. Confirm marketing permission before new outreach.")}`,
                         )
                       )
                         return;

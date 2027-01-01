@@ -4504,6 +4504,25 @@ write("/api/contacts/:id/merge", ["admin"], (req) => {
   const from = found("contacts", req.body.from_id, "Client");
   must(keep.id !== from.id, "Choose two different clients.");
   prepareContactMerge(keep.id, from.id);
+  // A merge changes the records accessible through both identities. Retain
+  // business history, but require deliberate issuance of replacement links.
+  run(
+    "UPDATE contacts SET portal_token_hash='' WHERE id IN (?,?)",
+    keep.id,
+    from.id,
+  );
+  run("DELETE FROM intake_links WHERE contact_id IN (?,?)", keep.id, from.id);
+  run("DELETE FROM bot_sessions WHERE contact_id IN (?,?)", keep.id, from.id);
+  for (const survey of all(
+    "SELECT id FROM feedback WHERE contact_id IN (?,?)",
+    keep.id,
+    from.id,
+  ))
+    run(
+      "UPDATE feedback SET token_hash=? WHERE id=?",
+      tokenHash(newToken()),
+      survey.id,
+    );
   const tables = all(
     "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
   )
@@ -4538,7 +4557,7 @@ write("/api/contacts/:id/merge", ["admin"], (req) => {
     fill("emergency_contact"),
     fill("birth_date"),
     fill("level"),
-    keep.consent || from.consent ? 1 : 0,
+    keep.consent && from.consent ? 1 : 0,
     [keep.notes, from.notes && `— ${from.name} : ${from.notes}`]
       .filter(Boolean)
       .join("\n")
