@@ -1416,10 +1416,13 @@ export function DocumentDialog({
         s += String.fromCharCode(...pdf.subarray(i, i + 0x8000));
       await perform("/documents", {
         contact_id: contact.id,
-        name: `${t(tpl.name)} — ${contact.name}${signed ? ` (${t("signed")})` : ""}.pdf`.slice(
-          0,
-          150,
-        ),
+        name: `${`${t(tpl.name)} — ${contact.name}${signed ? ` (${t("signed")})` : ""}`
+          .replace(
+            /[\u0000-\u001f\u007f/\\<>:"|?*\u202a-\u202e\u2066-\u2069]/g,
+            "_",
+          )
+          .slice(0, 146)
+          .replace(/[\uD800-\uDBFF]$/, "")}.pdf`,
         mime: "application/pdf",
         base64: btoa(s),
       });

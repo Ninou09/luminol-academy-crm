@@ -2070,7 +2070,18 @@ export default function Forms({
           body = {
             contact_id: c?.id,
             name: file.name,
-            mime: file.type || "text/plain",
+            mime:
+              file.type ||
+              (
+                {
+                  pdf: "application/pdf",
+                  png: "image/png",
+                  jpg: "image/jpeg",
+                  jpeg: "image/jpeg",
+                  txt: "text/plain",
+                } as Record<string, string>
+              )[file.name.split(".").pop()?.toLowerCase() || ""] ||
+              "",
             base64,
           };
           break;
