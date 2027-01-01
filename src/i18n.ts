@@ -2162,6 +2162,8 @@ Object.assign(arabic, {
   "Apply a promo code": "تطبيق رمز تخفيض",
   "Tag or segment": "وسم أو شريحة",
   "All tags and segments": "كل الأوسمة والشرائح",
+  "We could not confirm your enquiry. Please contact the academy before sending another one.":
+    "تعذر علينا تأكيد طلبك. يرجى التواصل مع الأكاديمية قبل تقديم طلب جديد.",
   "Thank you, your request was sent.": "شكرًا، تم إرسال طلبك.",
   "The academy will contact you very soon.": "ستتصل بك الأكاديمية قريبًا جدًا.",
   Pending: "قيد الانتظار",

@@ -1210,7 +1210,7 @@ export function installPlatformPublic(app) {
         const program = f.program_id
           ? one("SELECT * FROM programs WHERE id=?", f.program_id)
           : null;
-        const opp = insert("opportunities", {
+        insert("opportunities", {
           contact_id: c.id,
           program_id: program?.id ?? null,
           owner_id: owner,
@@ -1246,10 +1246,10 @@ export function installPlatformPublic(app) {
         });
         run("UPDATE forms SET submissions=submissions+1 WHERE id=?", f.id);
         audit(owner, c.id, `Form sent: ${f.title}.`, "inquiry");
-        return { contact_id: c.id, opportunity_id: opp };
+        return true;
       });
       pumpEvents();
-      res.json({ ok: true, ...result });
+      res.json({ ok: true, saved: result });
     } catch (e) {
       next(e);
     }
