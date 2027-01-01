@@ -2146,20 +2146,28 @@ app.get("/api/documents/:id", (req, res, next) => {
  * an administrator can restore them for 30 days.
  */
 let bin = null;
-function encodeRow(row) {
+function revokeRecoverableAccess(table, row) {
+  // Business records can be recovered, but previously distributed bearer
+  // links are not recoverable access grants.
+  if (table === "contacts") row.portal_token_hash = "";
+  if (table === "feedback") row.token_hash = tokenHash(newToken());
+  return row;
+}
+function encodeRow(table, row) {
   const out = {};
   for (const [k, v] of Object.entries(row))
     out[k] =
       v instanceof Uint8Array
         ? { __b64: Buffer.from(v).toString("base64") }
         : v;
-  return out;
+  return revokeRecoverableAccess(table, out);
 }
 function drop(sql, ...params) {
   const m = sql.match(/^DELETE FROM (\w+)( WHERE .*)?$/s);
   must(m, "Invalid delete.", 500);
   const rows = all(`SELECT * FROM ${m[1]}${m[2] || ""}`, ...params);
-  if (rows.length && bin) bin.push({ table: m[1], rows: rows.map(encodeRow) });
+  if (rows.length && bin)
+    bin.push({ table: m[1], rows: rows.map((row) => encodeRow(m[1], row)) });
   return run(sql, ...params);
 }
 const del = (path, roles, fn) =>
@@ -2213,6 +2221,9 @@ function found(table, id, label) {
 }
 /** Remove a client and everything recorded about them (kept in the trash). */
 function deleteContactRecords(contactId) {
+  // These are access sessions, not recoverable business records.
+  run("DELETE FROM intake_links WHERE contact_id=?", contactId);
+  run("DELETE FROM bot_sessions WHERE contact_id=?", contactId);
   drop("DELETE FROM reminders WHERE contact_id=?", contactId);
   drop(
     "DELETE FROM session_notes WHERE appointment_id IN (SELECT id FROM appointments WHERE contact_id=?)",
@@ -3269,6 +3280,8 @@ write("/api/trash/:id/restore", ["admin"], (req) => {
   const groups = JSON.parse(t.payload);
   // Rows were deleted children-first, so parents are restored first.
   for (const { table, rows } of [...groups].reverse()) {
+    // Older trash entries may still contain access-only tokens.
+    if (table === "intake_links" || table === "bot_sessions") continue;
     for (const row of rows) {
       const values = {};
       for (const [k, v] of Object.entries(row))
@@ -3276,6 +3289,7 @@ write("/api/trash/:id/restore", ["admin"], (req) => {
           v && typeof v === "object" && v.__b64
             ? Buffer.from(v.__b64, "base64")
             : v;
+      revokeRecoverableAccess(table, values);
       if (
         values.user_id &&
         !one("SELECT id FROM users WHERE id=?", values.user_id)
