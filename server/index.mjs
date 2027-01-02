@@ -457,10 +457,13 @@ app.use("/api", (req, res, next) => {
     .map((x) => x.trim())
     .find((x) => x.startsWith("luminol_session="))
     ?.slice(16);
-  const session = token
+  const sessionHash = token
+    ? createHash("sha256").update(token).digest("hex")
+    : null;
+  const session = sessionHash
     ? one(
         "SELECT u.id,u.name,u.email,u.role,u.rights FROM auth_sessions a JOIN users u ON u.id=a.user_id WHERE a.token=? AND a.expires>? AND u.active=1",
-        createHash("sha256").update(token).digest("hex"),
+        sessionHash,
         Date.now(),
       )
     : null;
@@ -472,6 +475,7 @@ app.use("/api", (req, res, next) => {
     session.rights = {};
   }
   req.user = session;
+  req.authSessionHash = sessionHash;
   next();
 });
 installOwnerRegistrationRoutes(app, { canFinance });
@@ -1820,6 +1824,7 @@ write(
       );
     run("UPDATE users SET role=? WHERE id=?", role, u.id);
     run("DELETE FROM auth_sessions WHERE user_id=?", u.id);
+    run("DELETE FROM password_resets WHERE user_id=?", u.id);
     audit(
       req.user.id,
       null,
@@ -2885,6 +2890,10 @@ write(
       text(b.phone ?? u.phone ?? "", "Phone", 40, false),
       u.id,
     );
+    if (email !== u.email) {
+      run("DELETE FROM auth_sessions WHERE user_id=?", u.id);
+      run("DELETE FROM password_resets WHERE user_id=?", u.id);
+    }
     if (b.active != null) {
       const active = b.active ? 1 : 0;
       if (!active) {
@@ -2929,6 +2938,7 @@ write("/api/users/:id/password", ["admin", "manager"], (req) => {
     u.id,
   );
   run("DELETE FROM auth_sessions WHERE user_id=?", u.id);
+  run("DELETE FROM password_resets WHERE user_id=?", u.id);
   audit(
     req.user.id,
     null,
@@ -3008,6 +3018,16 @@ write(
       b.new_password ? strongPassword(b.new_password) : u.password_hash,
       u.id,
     );
+    if (email !== u.email || b.new_password) {
+      // The authenticated, password-confirmed browser can remain connected.
+      // Other devices and all previously issued recovery links must not.
+      run(
+        "DELETE FROM auth_sessions WHERE user_id=? AND token<>?",
+        u.id,
+        req.authSessionHash,
+      );
+      run("DELETE FROM password_resets WHERE user_id=?", u.id);
+    }
     audit(u.id, null, "Account details updated.", "security", "internal");
     return { ok: true };
   },
