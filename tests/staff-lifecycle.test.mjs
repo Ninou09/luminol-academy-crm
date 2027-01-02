@@ -252,5 +252,101 @@ test(
     assert.equal(updatedRole.status, 200);
     assert.equal(updatedRole.data.user.role, "admissions");
     assert.equal(await authStatus(admin), 200);
+
+    // Credential-changing actions invalidate links issued to the old identity.
+    // These are independent synthetic accounts, not production users.
+    const expected = [];
+    const collect = async (label, condition) =>
+      expected.push([label, condition]);
+    const resetByAdmin = await staff("admin-password");
+    const adminPasswordLink = await recoveryLink(resetByAdmin.email);
+    const adminPasswordSession = await login(resetByAdmin.email);
+    await write(`/api/users/${resetByAdmin.id}/password`, {
+      password: nextPassword,
+    });
+    await collect(
+      "admin password revokes sessions",
+      (await authStatus(adminPasswordSession)) === 401,
+    );
+    await collect(
+      "admin password revokes recovery",
+      pendingRecoveryCount(resetByAdmin.id) === 0,
+    );
+    await collect(
+      "admin password rejects old link",
+      (await reset(adminPasswordLink)).status === 400,
+    );
+
+    const resetByEmail = await staff("admin-email");
+    const adminEmailLink = await recoveryLink(resetByEmail.email);
+    const adminEmailSession = await login(resetByEmail.email);
+    await write(
+      `/api/users/${resetByEmail.id}`,
+      { email: "changed-admin@example.test" },
+      "PATCH",
+    );
+    await collect(
+      "admin email revokes sessions",
+      (await authStatus(adminEmailSession)) === 401,
+    );
+    await collect(
+      "admin email revokes recovery",
+      pendingRecoveryCount(resetByEmail.id) === 0,
+    );
+    await collect(
+      "admin email rejects old link",
+      (await reset(adminEmailLink)).status === 400,
+    );
+
+    const selfChange = await staff("self-change");
+    const oldSelfLink = await recoveryLink(selfChange.email);
+    const currentSelfSession = await login(selfChange.email);
+    const otherSelfSession = await login(selfChange.email);
+    const selfUpdate = await request("/api/account", {
+      method: "PATCH",
+      cookie: currentSelfSession,
+      body: {
+        current_password: password,
+        new_password: nextPassword,
+        email: "changed-self@example.test",
+      },
+    });
+    assert.equal(selfUpdate.status, 200);
+    await collect(
+      "self credentials retain current session",
+      (await authStatus(currentSelfSession)) === 200,
+    );
+    await collect(
+      "self credentials revoke other sessions",
+      (await authStatus(otherSelfSession)) === 401,
+    );
+    await collect(
+      "self credentials revoke recovery",
+      pendingRecoveryCount(selfChange.id) === 0,
+    );
+    await collect(
+      "self credentials reject old link",
+      (await reset(oldSelfLink)).status === 400,
+    );
+
+    const roleChange = await staff("role-recovery");
+    const roleLink = await recoveryLink(roleChange.email);
+    await write(
+      `/api/users/${roleChange.id}/role`,
+      { role: "admissions" },
+      "PATCH",
+    );
+    await collect(
+      "role change revokes recovery",
+      pendingRecoveryCount(roleChange.id) === 0,
+    );
+    await collect(
+      "role change rejects old link",
+      (await reset(roleLink)).status === 400,
+    );
+    assert.deepEqual(
+      expected.filter(([, ok]) => !ok).map(([label]) => label),
+      [],
+    );
   },
 );
