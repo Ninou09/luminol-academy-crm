@@ -1140,6 +1140,12 @@ Object.assign(french, {
     "Nom et téléphone d’une personne à appeler si besoin",
   "Session notes you write in each appointment appear here. Only you can see them.":
     "Les notes que vous écrivez dans chaque rendez-vous apparaissent ici. Vous seul les voyez.",
+  "This appointment has a private note. Keep the original client and create a new appointment.":
+    "Ce rendez-vous contient une note privée. Gardez le client initial et créez un nouveau rendez-vous.",
+  "The appointment client changed. Reload before recording a private note.":
+    "Le client du rendez-vous a changé. Rechargez la page avant de saisir une note privée.",
+  "Only the assigned specialist can record a private session note.":
+    "Seul le spécialiste affecté peut saisir une note de séance privée.",
   "Session note (private)": "Note de séance (privée)",
   "Only you can read it. It also appears in the client's psychology file.":
     "Vous seul pouvez la lire. Elle apparaît aussi dans le dossier psychologique du client.",

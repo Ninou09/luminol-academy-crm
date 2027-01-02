@@ -912,6 +912,12 @@ Object.assign(arabic, {
   "First consultation questions": "أسئلة الاستشارة الأولى",
   "Psychology file": "الملف النفسي",
   "Emergency contact": "جهة اتصال للطوارئ",
+  "This appointment has a private note. Keep the original client and create a new appointment.":
+    "يحتوي هذا الموعد على ملاحظة خاصة. احتفظ بالعميل الأصلي وأنشئ موعدًا جديدًا.",
+  "The appointment client changed. Reload before recording a private note.":
+    "تغير عميل الموعد. أعد تحميل الصفحة قبل تسجيل ملاحظة خاصة.",
+  "Only the assigned specialist can record a private session note.":
+    "يمكن للأخصائي المعيّن فقط تسجيل ملاحظة جلسة خاصة.",
   "Session note (private)": "ملاحظة الجلسة (خاصة)",
   "Session plan": "خطة الجلسات",
   "Reason for consultation": "سبب الاستشارة",

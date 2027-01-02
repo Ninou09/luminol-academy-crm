@@ -155,8 +155,22 @@ test("receipts are numbered within the year", async () => {
     method: "Cash",
   });
   const after = (await request("/state")).json;
-  const numbers = after.payments.map((p) => p.receipt_no).sort((a, b) => a - b);
-  assert.equal(numbers[numbers.length - 1], numbers.length);
+  const priorIds = new Set(s.payments.map((p) => p.id));
+  const added = after.payments.filter((p) => !priorIds.has(p.id));
+  assert.equal(added.length, 1);
+  const receiptYear = added[0].created_at.slice(0, 4);
+  const priorYear = s.payments.filter(
+    (p) => p.created_at.slice(0, 4) === receiptYear,
+  );
+  // The sample data can span New Year. Only numbers in the receipt's
+  // creation year count; historic imports may have an unnumbered receipt.
+  const maxPrior = Math.max(
+    0,
+    priorYear.length,
+    ...priorYear.map((p) => p.receipt_no),
+  );
+  assert.equal(added[0].receipt_no, maxPrior + 1);
+  assert.ok(!priorYear.some((p) => p.receipt_no === added[0].receipt_no));
 });
 
 test("psychology: intake file and session notes stay private to the author", async () => {
@@ -181,6 +195,7 @@ test("psychology: intake file and session notes stay private to the author", asy
     (
       await request(`/appointments/${appt.json.id}/note`, {
         text: "Very private",
+        contact_id: c.id,
       })
     ).status,
     200,

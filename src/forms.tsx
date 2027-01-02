@@ -15,6 +15,7 @@ import {
 import { useApp, type ModalData } from "./context";
 import { api, ApiError, toInstant, type Row } from "./types";
 import { roleNames } from "./i18n";
+import { isAssignedSessionNoteAuthor } from "../shared/session-note-policy.mjs";
 import {
   SignatureDialog,
   IntakeLinkDialog,
@@ -750,13 +751,24 @@ export default function Forms({
       sessionNoteField =
         !!r.id &&
         !!r.contact_id &&
-        ["admin", "academic", "instructor", "admissions", "manager"].includes(
+        Number(values.contact_id) === r.contact_id &&
+        isAssignedSessionNoteAuthor(data.user.role, data.user.id, r.staff_id) &&
+        isAssignedSessionNoteAuthor(
           data.user.role,
+          data.user.id,
+          Number(values.staff_id),
         );
       fields = [
         combo("kind", "Type", suggestions.kind),
         textField("title", "Title"),
-        select("contact_id", "Client", contacts, { required: false }),
+        select("contact_id", "Client", contacts, {
+          required: false,
+          disabled:
+            !!r.id &&
+            (data.sessionNotes || []).some(
+              (note) => note.appointment_id === r.id,
+            ),
+        }),
         select(
           "staff_id",
           "With",
@@ -2086,7 +2098,10 @@ export default function Forms({
           ((data.sessionNotes || []).find((n) => n.appointment_id === r.id)
             ?.text || "")
       )
-        await api(`/appointments/${r.id}/note`, { text: values.session_note });
+        await api(`/appointments/${r.id}/note`, {
+          text: values.session_note,
+          contact_id: r.contact_id,
+        });
       await refresh();
       if (modal.type === "settings") setLang(values.language);
       toast(
