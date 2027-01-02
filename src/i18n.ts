@@ -2257,6 +2257,8 @@ Object.assign(arabic, {
 Object.assign(arabic, {
   "Ask Luminol": "اسأل لومينول",
   "Clear the conversation": "مسح المحادثة",
+  "Earlier messages are hidden because their access scope is no longer current.":
+    "تم إخفاء الرسائل السابقة لأن صلاحيات الوصول الخاصة بها لم تعد سارية.",
   "Hello! Ask me a question about your clients, your agenda, payments or how to use the CRM.":
     "مرحبًا! اسألني عن عملائك أو مواعيدك أو المدفوعات أو طريقة استعمال النظام.",
   "Task created": "أُنشئت المهمة",

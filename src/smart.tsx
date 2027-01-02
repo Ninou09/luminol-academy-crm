@@ -47,17 +47,26 @@ export function AssistantBubble() {
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Row[]>([]);
   const [ai, setAi] = useState(false);
+  const [historyRestricted, setHistoryRestricted] = useState(false);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
+    let active = true;
+    setMsgs([]);
+    setHistoryRestricted(false);
     api("/assistant")
       .then((r) => {
+        if (!active) return;
         setMsgs(r.messages);
         setAi(r.ai);
+        setHistoryRestricted(r.historyRestricted === true);
       })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [open]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -72,20 +81,26 @@ export function AssistantBubble() {
     setBusy(true);
     try {
       const r = await api("/assistant", { message: text });
-      setMsgs((m) => [
-        ...m,
-        {
-          id: Date.now() + 1,
-          role: "assistant",
-          content: r.text,
-          meta: {
-            links: r.links || [],
-            actions: r.actions || [],
-            contacts: r.contacts || [],
+      // Replace the transcript with the server-authorized view. Do not retain
+      // optimistic old rows when the staff access scope changes mid-session.
+      setMsgs(
+        r.history?.messages ?? [
+          { id: Date.now(), role: "user", content: text, meta: {} },
+          {
+            id: Date.now() + 1,
+            role: "assistant",
+            content: r.text,
+            meta: {
+              links: r.links || [],
+              actions: r.actions || [],
+              contacts: r.contacts || [],
+            },
           },
-        },
-      ]);
+        ],
+      );
+      setHistoryRestricted(r.history?.historyRestricted === true);
     } catch (e: any) {
+      setMsgs([]);
       toast(e.message);
     } finally {
       setBusy(false);
@@ -137,6 +152,7 @@ export function AssistantBubble() {
               onClick={async () => {
                 await api("/assistant", {}, "DELETE");
                 setMsgs([]);
+                setHistoryRestricted(false);
               }}
             >
               <Trash2 size={16} />
@@ -150,6 +166,15 @@ export function AssistantBubble() {
             </button>
           </header>
           <div className="assistant-body">
+            {historyRestricted && (
+              <div className="assistant-hello" role="status">
+                <p>
+                  {t(
+                    "Earlier messages are hidden because their access scope is no longer current.",
+                  )}
+                </p>
+              </div>
+            )}
             {msgs.length === 0 && (
               <div className="assistant-hello">
                 <p>
