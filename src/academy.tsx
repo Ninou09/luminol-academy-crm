@@ -1,3 +1,4 @@
+import { canUseClinicalRecord } from "../shared/clinical-record-policy.mjs";
 import { useMemo, useState } from "react";
 import {
   Check,
@@ -713,7 +714,11 @@ export function IntakeDialog({
       <div className="form-body">
         <div className="info-box">
           <ShieldCheck size={17} />
-          <span>{t("Private: only you can read this file.")}</span>
+          <span>
+            {t(
+              "Only the author can read the answers in the ordinary workspace. Authorized recovery or rights handling uses separate controls.",
+            )}
+          </span>
         </div>
         <div className="intake-list">
           {[
@@ -806,7 +811,18 @@ export function PsychologySection({ contact }: { contact: Row }) {
     )
   )
     return null;
+  if (!canUseClinicalRecord(data.user.role))
+    return contact.emergency_contact ? (
+      <div className="profile-section">
+        <p className="emergency">
+          <strong>{t("Emergency contact")}:</strong> {contact.emergency_contact}
+        </p>
+      </div>
+    ) : null;
   const mine = (data.intake || []).filter((x) => x.contact_id === contact.id);
+  const otherReceipt = (data.intakeReceipts || []).some(
+    (x) => x.contact_id === contact.id && x.user_id !== data.user.id,
+  );
   const notes = (data.sessionNotes || [])
     .map(
       (n) =>
@@ -835,6 +851,13 @@ export function PsychologySection({ contact }: { contact: Row }) {
           )}
         </Button>
       </div>
+      {otherReceipt && (
+        <p className="form-hint">
+          {t(
+            "A private questionnaire was received for another specialist. Its answers are not included in this workspace.",
+          )}
+        </p>
+      )}
       {contact.emergency_contact && (
         <p className="emergency">
           <strong>{t("Emergency contact")}:</strong> {contact.emergency_contact}

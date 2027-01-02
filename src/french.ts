@@ -1129,6 +1129,11 @@ Object.assign(french, {
   // psychology
   "First consultation file": "Dossier de première consultation",
   "Open my file": "Ouvrir mon dossier",
+  "Your role does not include private clinical records.": "Votre rôle ne donne pas accès aux dossiers cliniques privés.",
+  "Only the author can read the answers in the ordinary workspace. Authorized recovery or rights handling uses separate controls.":
+    "Seul l’auteur peut lire les réponses dans l’espace de travail courant. La restauration autorisée ou l’exercice des droits suivent des contrôles distincts.",
+  "A private questionnaire was received for another specialist. Its answers are not included in this workspace.":
+    "Un questionnaire privé a été reçu pour un autre spécialiste. Ses réponses ne figurent pas dans cet espace de travail.",
   "Private: only you can read this file.":
     "Privé : vous seul pouvez lire ce dossier.",
   "First consultation questions": "Questions de la première consultation",
