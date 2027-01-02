@@ -96,6 +96,8 @@ import {
 import { predictions, trainAll, trainIfOld } from "./ml.mjs";
 import { applyOwnerData, packageOffers } from "./owner-data.mjs";
 
+import { canUseClinicalRecord } from "../shared/clinical-record-policy.mjs";
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 try {
   applyOwnerData();
@@ -654,13 +656,20 @@ function fullState(u) {
     serviceTypes,
     packages: packageRows().filter((p) => ids.has(p.contact_id)),
     templates: all("SELECT * FROM message_templates ORDER BY sort, id"),
-    intake: all(
-      "SELECT * FROM intake_forms WHERE user_id=? OR ?",
-      u.id,
-      u.role === "admin" ? 1 : 0,
-    )
-      .filter((x) => ids.has(x.contact_id))
-      .map((x) => ({ ...x, answers: JSON.parse(x.answers) })),
+    // Ordinary workspace state contains only the author's clinical answers.
+    // Administrative receipt metadata permits workflow review without exposing
+    // another specialist's confidential questionnaire or free-text answers.
+    intake: canUseClinicalRecord(u.role)
+      ? all("SELECT * FROM intake_forms WHERE user_id=?", u.id)
+          .filter((x) => ids.has(x.contact_id))
+          .map((x) => ({ ...x, answers: JSON.parse(x.answers) }))
+      : [],
+    intakeReceipts:
+      u.role === "admin"
+        ? all(
+            "SELECT id,contact_id,user_id,created_at,updated_at FROM intake_forms",
+          ).filter((x) => ids.has(x.contact_id))
+        : [],
     placements: all(
       "SELECT * FROM placement_results ORDER BY taken_on DESC",
     ).filter((x) => ids.has(x.contact_id)),
@@ -3784,50 +3793,59 @@ write(
   },
   "patch",
 );
-write("/api/contacts/:id/intake", psyRoles, (req) => {
-  const c = contactAccess(req.user, req.params.id);
-  const answers = req.body.answers;
-  must(
-    answers && typeof answers === "object" && !Array.isArray(answers),
-    "Invalid answers.",
-  );
-  const clean = {};
-  for (const [k, v] of Object.entries(answers).slice(0, 40))
-    clean[text(k, "Question", 200)] = text(
-      String(v ?? ""),
-      "Answer",
-      4000,
-      false,
+write(
+  "/api/contacts/:id/intake",
+  ["admin", "academic", "instructor"],
+  (req) => {
+    must(
+      canUseClinicalRecord(req.user.role),
+      "Your role does not include private clinical records.",
+      403,
     );
-  const existing = one(
-    "SELECT * FROM intake_forms WHERE contact_id=? AND user_id=?",
-    c.id,
-    req.user.id,
-  );
-  if (existing)
-    run(
-      "UPDATE intake_forms SET answers=?, updated_at=? WHERE id=?",
-      JSON.stringify(clean),
-      now(),
-      existing.id,
+    const c = contactAccess(req.user, req.params.id);
+    const answers = req.body.answers;
+    must(
+      answers && typeof answers === "object" && !Array.isArray(answers),
+      "Invalid answers.",
     );
-  else
-    insert("intake_forms", {
-      contact_id: c.id,
-      user_id: req.user.id,
-      answers: JSON.stringify(clean),
-      created_at: now(),
-      updated_at: now(),
-    });
-  audit(
-    req.user.id,
-    c.id,
-    "First consultation file updated (private).",
-    "consultation",
-    "private",
-  );
-  return { ok: true };
-});
+    const clean = {};
+    for (const [k, v] of Object.entries(answers).slice(0, 40))
+      clean[text(k, "Question", 200)] = text(
+        String(v ?? ""),
+        "Answer",
+        4000,
+        false,
+      );
+    const existing = one(
+      "SELECT * FROM intake_forms WHERE contact_id=? AND user_id=?",
+      c.id,
+      req.user.id,
+    );
+    if (existing)
+      run(
+        "UPDATE intake_forms SET answers=?, updated_at=? WHERE id=?",
+        JSON.stringify(clean),
+        now(),
+        existing.id,
+      );
+    else
+      insert("intake_forms", {
+        contact_id: c.id,
+        user_id: req.user.id,
+        answers: JSON.stringify(clean),
+        created_at: now(),
+        updated_at: now(),
+      });
+    audit(
+      req.user.id,
+      c.id,
+      "First consultation file updated (private).",
+      "consultation",
+      "private",
+    );
+    return { ok: true };
+  },
+);
 write("/api/appointments/:id/note", psyRoles, (req) => {
   const a = appointmentAccess(req.user, req.params.id);
   const prev = one("SELECT * FROM session_notes WHERE appointment_id=?", a.id);

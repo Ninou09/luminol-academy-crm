@@ -907,6 +907,11 @@ Object.assign(arabic, {
   "Pay rate": "الأجر",
   "First consultation file": "ملف الاستشارة الأولى",
   "Open my file": "فتح ملفي",
+  "Your role does not include private clinical records.": "لا يشمل دورك الوصول إلى الملفات السريرية الخاصة.",
+  "Only the author can read the answers in the ordinary workspace. Authorized recovery or rights handling uses separate controls.":
+    "لا يمكن قراءة الإجابات في مساحة العمل العادية إلا من قبل صاحب الملف. تخضع الاستعادة المصرح بها أو معالجة الحقوق لضوابط منفصلة.",
+  "A private questionnaire was received for another specialist. Its answers are not included in this workspace.":
+    "تم استلام استبيان خاص لأخصائي آخر. لا تظهر إجاباته في مساحة العمل هذه.",
   "Private: only you can read this file.":
     "خاص: أنت فقط من يمكنه قراءة هذا الملف.",
   "First consultation questions": "أسئلة الاستشارة الأولى",

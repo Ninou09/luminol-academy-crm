@@ -1,4 +1,5 @@
 import { all } from "./db.mjs";
+import { canUseClinicalRecord } from "../shared/clinical-record-policy.mjs";
 
 // A student's course enrollment is not an appointment assignment.
 export function canAccessAppointment(user, appointment) {
@@ -13,8 +14,11 @@ export function scopedAppointmentSnapshot(user, remindersSince) {
   const assigned = new Map(appointments.map((a) => [a.id, a.contact_id]));
   return {
     appointments,
-    sessionNotes: all("SELECT * FROM session_notes WHERE user_id=?", user.id)
-      .filter((n) => !instructor || assigned.has(n.appointment_id)),
+    sessionNotes: canUseClinicalRecord(user.role)
+      ? all("SELECT * FROM session_notes WHERE user_id=?", user.id).filter(
+          (n) => !instructor || assigned.has(n.appointment_id),
+        )
+      : [],
     reminders: all(
       "SELECT * FROM reminders WHERE sent_at >= ? ORDER BY id DESC",
       remindersSince,

@@ -23,6 +23,7 @@ export type State = {
   bookingServices: Row[];
   reminders: Row[];
   intake: Row[];
+  intakeReceipts?: Row[];
   sessionNotes: Row[];
   placements: Row[];
   grades: Row[];
