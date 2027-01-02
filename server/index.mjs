@@ -636,7 +636,13 @@ function fullState(u) {
     ),
     users: all(
       "SELECT id,name,email,role,active,phone,public_title,pay_mode,pay_rate,totp_enabled FROM users",
-    ).filter((s) => !instructor || s.id === u.id),
+    )
+      .filter((s) => !instructor || s.id === u.id)
+      .map((s) =>
+        u.role !== "admissions" && (canFinance(u) || s.id === u.id)
+          ? s
+          : { ...s, pay_mode: "none", pay_rate: 0 },
+      ),
     opportunities: canAdmissions(u) ? all("SELECT * FROM opportunities") : [],
     incoming: incomingInquiries(u),
     n8n: canAdmissions(u) ? n8nConnection() : undefined,
