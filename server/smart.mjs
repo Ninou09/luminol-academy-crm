@@ -6,7 +6,7 @@
  * answers and medical data are never read by either engine.
  */
 import Anthropic from "@anthropic-ai/sdk";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { all, one, run, insert, transaction, audit, now } from "./db.mjs";
 import { helpArticles } from "./help.mjs";
 import { freeSlots } from "./booking.mjs";
@@ -1018,6 +1018,40 @@ export function installSmart(
     "finance",
     "manager",
   ];
+  function assistantScope(userId) {
+    const current = one(
+      "SELECT id,role,rights,assistant_scope_epoch FROM users WHERE id=? AND active=1",
+      userId,
+    );
+    must(current, "Your workspace access has changed. Sign in again.", 403);
+    return createHash("sha256")
+      .update(
+        JSON.stringify([
+          current.id,
+          current.role,
+          current.rights,
+          current.assistant_scope_epoch,
+        ]),
+      )
+      .digest("hex");
+  }
+  function assistantHistory(userId, scope) {
+    return {
+      messages: all(
+        "SELECT id,user_id,role,content,meta,created_at FROM assistant_messages WHERE user_id=? AND scope_key=? ORDER BY id DESC LIMIT 60",
+        userId,
+        scope,
+      )
+        .reverse()
+        .map((m) => ({ ...m, meta: JSON.parse(m.meta || "{}") })),
+      historyRestricted: !!one(
+        "SELECT 1 FROM assistant_messages WHERE user_id=? AND scope_key<>? LIMIT 1",
+        userId,
+        scope,
+      ),
+      ai: aiAvailable(),
+    };
+  }
   app.get("/api/assistant", (req, res, next) => {
     try {
       allow(req, staff);
@@ -1025,15 +1059,7 @@ export function installSmart(
         "DELETE FROM assistant_messages WHERE created_at<?",
         new Date(Date.now() - 30 * day).toISOString(),
       );
-      res.json({
-        messages: all(
-          "SELECT * FROM assistant_messages WHERE user_id=? ORDER BY id DESC LIMIT 60",
-          req.user.id,
-        )
-          .reverse()
-          .map((m) => ({ ...m, meta: JSON.parse(m.meta || "{}") })),
-        ai: aiAvailable(),
-      });
+      res.json(assistantHistory(req.user.id, assistantScope(req.user.id)));
     } catch (e) {
       next(e);
     }
@@ -1042,10 +1068,12 @@ export function installSmart(
     try {
       allow(req, staff);
       const question = text(req.body?.message, "Question", 1000);
+      const scope = assistantScope(req.user.id);
       const s = stateFor(req.user);
       const history = all(
-        "SELECT role, content FROM assistant_messages WHERE user_id=? ORDER BY id DESC LIMIT 8",
+        "SELECT role, content FROM assistant_messages WHERE user_id=? AND scope_key=? ORDER BY id DESC LIMIT 8",
         req.user.id,
+        scope,
       ).reverse();
       let answer;
       if (aiAvailable()) {
@@ -1057,8 +1085,14 @@ export function installSmart(
       }
       answer ||= { ...localAnswer(question, s), engine: "local" };
       transaction(() => {
+        must(
+          assistantScope(req.user.id) === scope,
+          "Your workspace access changed. Open the assistant again.",
+          409,
+        );
         insert("assistant_messages", {
           user_id: req.user.id,
+          scope_key: scope,
           role: "user",
           content: question,
           meta: "{}",
@@ -1066,6 +1100,7 @@ export function installSmart(
         });
         insert("assistant_messages", {
           user_id: req.user.id,
+          scope_key: scope,
           role: "assistant",
           content: answer.text,
           meta: JSON.stringify({
@@ -1077,7 +1112,7 @@ export function installSmart(
           created_at: now(),
         });
       });
-      res.json(answer);
+      res.json({ ...answer, history: assistantHistory(req.user.id, scope) });
     } catch (e) {
       next(e);
     }

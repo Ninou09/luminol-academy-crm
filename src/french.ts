@@ -2453,6 +2453,8 @@ Object.assign(french, {
 Object.assign(french, {
   "Ask Luminol": "Demander à Luminol",
   "Clear the conversation": "Effacer la conversation",
+  "Earlier messages are hidden because their access scope is no longer current.":
+    "Les anciens messages sont masqués car leurs droits d’accès ne sont plus actuels.",
   "Hello! Ask me a question about your clients, your agenda, payments or how to use the CRM.":
     "Bonjour ! Posez-moi une question sur vos clients, votre agenda, les paiements ou l'utilisation du CRM.",
   "Task created": "Tâche créée",
