@@ -734,7 +734,11 @@ export function segmentMembers(f = {}) {
     if (String(value).trim())
       keep(
         all(
-          "SELECT record_id id FROM custom_values WHERE field_id=? AND value LIKE ?",
+          // A segment targets contacts. Other entities have independent IDs;
+          // unknown, retired or non-contact fields match no contact.
+          `SELECT v.record_id id FROM custom_values v
+           JOIN custom_fields f ON f.id=v.field_id
+           WHERE f.entity='contact' AND v.field_id=? AND v.value LIKE ?`,
           Number(fid),
           `%${str(value, 200)}%`,
         ),
