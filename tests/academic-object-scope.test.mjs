@@ -450,7 +450,7 @@ test(
       assert.deepEqual((await state(a.cookie)).reminders, []);
       await write(`/api/appointments/${own}`, { title: "Synthetic updated booking" }, a.cookie, "PATCH");
       await write(`/api/appointments/${own}/checkin`, {}, a.cookie);
-      await write(`/api/appointments/${own}/note`, { text: "Synthetic own note" }, a.cookie);
+      await write(`/api/appointments/${own}/note`, { text: "Synthetic own note", contact_id: shared }, a.cookie);
       const ra = (await write("/api/reminders", { kind: "appointment", ref_id: own }, a.cookie)).id;
       const rb = (await write("/api/reminders", { kind: "appointment", ref_id: peer }, b.cookie)).id;
       await write(`/api/appointments/${unassigned}/checkin`, {}, desk);

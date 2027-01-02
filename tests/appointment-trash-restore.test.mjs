@@ -108,7 +108,7 @@ for (const deleteContact of [false, true]) {
       title: "Synthetic original appointment",
     });
     const note = "Synthetic private note for the first client only";
-    await ok(`/appointments/${original.id}/note`, { text: note });
+    await ok(`/appointments/${original.id}/note`, { text: note, contact_id: first.id });
     await ok(
       deleteContact ? `/contacts/${first.id}` : `/appointments/${original.id}`,
       {},

@@ -96,6 +96,8 @@ import {
 import { predictions, trainAll, trainIfOld } from "./ml.mjs";
 import { applyOwnerData, packageOffers } from "./owner-data.mjs";
 
+import { isAssignedSessionNoteAuthor } from "../shared/session-note-policy.mjs";
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 try {
   applyOwnerData();
@@ -2598,6 +2600,12 @@ write(
   (req) => {
     const a = appointmentAccess(req.user, req.params.id);
     const values = appointmentFields(req.user, req.body, a);
+    must(
+      values.contact_id === a.contact_id ||
+        !one("SELECT appointment_id FROM session_notes WHERE appointment_id=?", a.id),
+      "This appointment has a private note. Keep the original client and create a new appointment.",
+      409,
+    );
     remember("appointments", a.id, req.user.id, "Appointment edited");
     if (
       values.starts_at !== a.starts_at ||
@@ -3828,31 +3836,50 @@ write("/api/contacts/:id/intake", psyRoles, (req) => {
   );
   return { ok: true };
 });
-write("/api/appointments/:id/note", psyRoles, (req) => {
-  const a = appointmentAccess(req.user, req.params.id);
-  const prev = one("SELECT * FROM session_notes WHERE appointment_id=?", a.id);
-  must(
-    !prev || prev.user_id === req.user.id,
-    "Only the author can change this session note.",
-    403,
-  );
-  const body = text(req.body.text ?? "", "Session note", 8000, false);
-  if (prev)
-    run(
-      "UPDATE session_notes SET text=?, updated_at=? WHERE appointment_id=?",
-      body,
-      now(),
+write(
+  "/api/appointments/:id/note",
+  ["admin", "academic", "instructor"],
+  (req) => {
+    const a = appointmentAccess(req.user, req.params.id);
+    must(
+      !!a.contact_id &&
+        isAssignedSessionNoteAuthor(req.user.role, req.user.id, a.staff_id),
+      "Only the assigned specialist can record a private session note.",
+      403,
+    );
+    const prev = one(
+      "SELECT * FROM session_notes WHERE appointment_id=?",
       a.id,
     );
-  else
-    insert("session_notes", {
-      appointment_id: a.id,
-      user_id: req.user.id,
-      text: body,
-      updated_at: now(),
-    });
-  return { ok: true };
-});
+    must(
+      !prev || prev.user_id === req.user.id,
+      "Only the author can change this session note.",
+      403,
+    );
+    must(
+      Number.isSafeInteger(req.body.contact_id) &&
+        req.body.contact_id === a.contact_id,
+      "The appointment client changed. Reload before recording a private note.",
+      409,
+    );
+    const body = text(req.body.text ?? "", "Session note", 8000, false);
+    if (prev)
+      run(
+        "UPDATE session_notes SET text=?, updated_at=? WHERE appointment_id=?",
+        body,
+        now(),
+        a.id,
+      );
+    else
+      insert("session_notes", {
+        appointment_id: a.id,
+        user_id: req.user.id,
+        text: body,
+        updated_at: now(),
+      });
+    return { ok: true };
+  },
+);
 write(
   "/api/packages/:id/plan",
   packageRoles,
